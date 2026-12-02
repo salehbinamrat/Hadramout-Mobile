@@ -39,8 +39,12 @@ jobs:
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK path not configured}}"
           test -f "$sdk_root/platforms/android-36/android.jar"
           test -x "$sdk_root/build-tools/35.0.0/aapt2"
+      - name: Test CI retry policy
+        run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+      - name: Prepare pinned Robolectric SDK
+        run: python3 scripts/gradle_ci.py --no-daemon :app:prepareRobolectricSdk
       - name: Core tests and lint
-        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug
+        run: python3 scripts/gradle_ci.py --no-daemon :app:testDebugUnitTest :app:lintDebug
       - name: Verify generated Room schema
         run: python3 scripts/check_room_schema.py
       - name: Upload generated Room schema
@@ -84,8 +88,12 @@ jobs:
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK path not configured}}"
           test -f "$sdk_root/platforms/android-36/android.jar"
           test -x "$sdk_root/build-tools/35.0.0/aapt2"
+      - name: Test CI retry policy
+        run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+      - name: Prepare pinned Robolectric SDK
+        run: python3 scripts/gradle_ci.py --no-daemon :app:prepareRobolectricSdk
       - name: Tests before packaging
-        run: gradle --no-daemon :app:testReleaseUnitTest :app:lintRelease
+        run: python3 scripts/gradle_ci.py --no-daemon :app:testReleaseUnitTest :app:lintRelease
       - name: Verify generated Room schema
         run: python3 scripts/check_room_schema.py
       - name: Upload release test reports
@@ -96,9 +104,9 @@ jobs:
           path: app/build/test-results/testReleaseUnitTest/
           if-no-files-found: warn
       - name: Debug tests and lint before packaging
-        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug
+        run: python3 scripts/gradle_ci.py --no-daemon :app:testDebugUnitTest :app:lintDebug
       - name: Build development APK and unsigned release AAB
-        run: gradle --no-daemon :app:assembleDebug :app:bundleRelease
+        run: python3 scripts/gradle_ci.py --no-daemon :app:assembleDebug :app:bundleRelease
       - name: Verify required packages
         shell: bash
         run: |
