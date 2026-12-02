@@ -4,7 +4,8 @@ import android.database.sqlite.SQLiteConstraintException
 import com.hadramout.mobile.core.router.*
 import com.hadramout.mobile.data.local.RouterDao
 import com.hadramout.mobile.data.local.RouterEntity
-import com.hadramout.mobile.domain.RouterRecord
+import com.hadramout.mobile.domain.*
+import android.os.SystemClock
 import java.util.UUID
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -81,6 +82,36 @@ internal class RouterRepository(private val dao: RouterDao, private val vault: C
         catch (_: Exception) { RouterProbe.Failed(ProbeFailure.CONNECTION) }
     }
 
+    /** Explicit, read-only refresh. Each section is independent; failed reads never become empty lists. */
+    suspend fun monitor(record: RouterRecord): MonitoringResult = mutex.withLock {
+        try {
+            if (dao.find(record.networkId.toString(), record.id.toString())?.record() != record)
+                return@withLock MonitoringResult.Failed(ProbeFailure.STALE)
+            val credentials = (vault.load(record.endpoint()) as? VaultRead.Found)?.credentials
+                ?: return@withLock MonitoringResult.Failed(ProbeFailure.CREDENTIALS)
+            suspend fun read(command: ReadCommand): List<Map<String, String>>? {
+                val answer = client.read(record.endpoint(), credentials, command) as? ConnectionResult.Read
+                return (answer?.result as? ReadResult.Success)?.rows
+            }
+            val system = read(ReadCommand.SYSTEM)?.singleOrNull()?.let(MonitorParser::resources)
+                ?: return@withLock MonitoringResult.Failed(ProbeFailure.CONNECTION)
+            val family = com.hadramout.mobile.core.RouterOsVersion.classify(system.version)
+            if (family != com.hadramout.mobile.core.RouterOsFamily.MODERN_V6 && family != com.hadramout.mobile.core.RouterOsFamily.V7)
+                return@withLock MonitoringResult.Failed(ProbeFailure.VERSION)
+            val temperatures = read(ReadCommand.HEALTH)?.let(MonitorParser::temperatures)
+            val ports = read(ReadCommand.INTERFACE_STATS)?.let(MonitorParser::ports)
+            val countersAt = SystemClock.elapsedRealtime()
+            val users = read(ReadCommand.HOTSPOT_USERS)?.let(MonitorParser::users)
+            val active = read(ReadCommand.HOTSPOT_ACTIVE)?.size
+            MonitoringResult.Ready(MonitoringSnapshot(record, System.currentTimeMillis(), system,
+                temperatures?.let { Section.Data(it) } ?: Section.Unavailable,
+                ports?.let { Section.Data(it) } ?: Section.Unavailable, countersAt,
+                users?.let { Section.Data(it) } ?: Section.Unavailable,
+                active?.let { Section.Data(it) } ?: Section.Unavailable))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { MonitoringResult.Failed(ProbeFailure.CONNECTION) }
+    }
+
     private fun RouterEntity.record() = RouterRecord(UUID.fromString(networkId), UUID.fromString(id), label, host, port)
     private fun RouterRecord.endpoint() = RouterEndpoint(networkId, id, host, port)
 }
@@ -89,4 +120,9 @@ internal enum class ProbeFailure { STALE, CREDENTIALS, TLS, AUTH, TIMEOUT, VERSI
 internal sealed interface RouterProbe {
     data class Verified(val version: String, val credentialsSaved: Boolean) : RouterProbe
     data class Failed(val reason: ProbeFailure) : RouterProbe
+}
+
+internal sealed interface MonitoringResult {
+    data class Ready(val snapshot: MonitoringSnapshot) : MonitoringResult
+    data class Failed(val reason: ProbeFailure) : MonitoringResult
 }

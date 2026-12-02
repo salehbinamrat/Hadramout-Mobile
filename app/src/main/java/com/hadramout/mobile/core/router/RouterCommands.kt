@@ -18,9 +18,11 @@ internal sealed interface CommandSelection {
 internal enum class BlockReason { UNSUPPORTED_VERSION, NOT_PROBED, UNAVAILABLE, PERMISSION_DENIED }
 
 /** Fixed read-only commands and projected fields; no arbitrary script or mutation input. */
-internal enum class ReadCommand(val path: String, val properties: String) {
+internal enum class ReadCommand(val path: String, val properties: String, val stats: Boolean = false) {
     IDENTITY("/system/identity/print", "name"),
-    SYSTEM("/system/resource/print", "version,board-name,uptime,cpu-load,free-memory,total-memory"),
+    SYSTEM("/system/resource/print", "version,board-name,uptime,cpu-load,free-memory,total-memory,free-hdd-space,total-hdd-space"),
+    HEALTH("/system/health/print", "name,value,type,temperature,cpu-temperature,board-temperature"),
+    INTERFACE_STATS("/interface/print", ".id,name,running,disabled,rx-byte,tx-byte", true),
     HOTSPOT_USERS("/ip/hotspot/user/print", ".id,name,profile,disabled,uptime,bytes-in,bytes-out"),
     HOTSPOT_ACTIVE("/ip/hotspot/active/print", ".id,user,address,uptime"),
     V6_UM_USERS("/tool/user-manager/user/print", ".id,username,disabled"),
@@ -30,7 +32,7 @@ internal enum class ReadCommand(val path: String, val properties: String) {
     V7_UM_PROFILES("/user-manager/profile/print", ".id,name"),
     V7_UM_SESSIONS("/user-manager/session/print", ".id,user");
 
-    fun words(): List<String> = listOf(path, "=.proplist=$properties")
+    fun words(): List<String> = listOf(path, "=.proplist=$properties") + if (stats) listOf("=stats=") else emptyList()
 }
 
 /** Version family is not proof of an installed package or sufficient permissions. */

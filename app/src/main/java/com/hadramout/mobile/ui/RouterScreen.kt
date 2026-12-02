@@ -89,10 +89,16 @@ internal fun RouterScreen(networks: NetworkViewModel, routers: RouterViewModel) 
                             TextButton(onClick = { editing = router.id.toString(); label = router.label; host = router.host; port = router.port.toString() }, enabled = !busy) { Text(stringResource(R.string.edit_router)) }
                             TextButton(onClick = { deleting = router }, enabled = !busy) { Text(stringResource(R.string.delete_router)) }
                         }
+                        Button(onClick = { routers.monitor(router) }, enabled = !busy) { Text(stringResource(R.string.monitor_refresh)) }
+                        if ((state.monitoring as? MonitoringResult.Ready)?.snapshot?.router == router) {
+                            MonitorSummary((state.monitoring as MonitoringResult.Ready).snapshot, state.previous)
+                        }
                     }
                 }
             }
             item {
+                val failure = state.monitoring as? MonitoringResult.Failed
+                if (failure != null) Text(stringResource(if (failure.reason == ProbeFailure.CREDENTIALS) R.string.monitor_credentials else R.string.monitor_failed), color = MaterialTheme.colorScheme.error)
                 Text(stringResource(R.string.discover_router), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.discovery_explanation))
                 Button(onClick = routers::discover, enabled = !busy) { Text(stringResource(R.string.start_discovery)) }
