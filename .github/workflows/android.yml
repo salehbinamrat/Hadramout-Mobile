@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -24,8 +26,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - name: Install SDK
-        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@138b5fb1cf087fdb4c5f3c621466fe304d0cf2e3 # v4.0.3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Verify Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --version
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK path not configured}}"
+          test -f "$sdk_root/platforms/android-36/android.jar"
+          test -x "$sdk_root/build-tools/35.0.0/aapt2"
       - name: Core tests and lint
         run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug
   release:
@@ -34,6 +47,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -41,8 +56,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - name: Install SDK
-        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@138b5fb1cf087fdb4c5f3c621466fe304d0cf2e3 # v4.0.3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Verify Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --version
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK path not configured}}"
+          test -f "$sdk_root/platforms/android-36/android.jar"
+          test -x "$sdk_root/build-tools/35.0.0/aapt2"
       - name: Tests before packaging
         run: gradle --no-daemon :app:testReleaseUnitTest :app:lintRelease
       - name: Build development APK and unsigned release AAB
