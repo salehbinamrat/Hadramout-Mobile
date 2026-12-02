@@ -90,6 +90,9 @@ internal fun RouterScreen(networks: NetworkViewModel, routers: RouterViewModel) 
                             TextButton(onClick = { deleting = router }, enabled = !busy) { Text(stringResource(R.string.delete_router)) }
                         }
                         Button(onClick = { routers.monitor(router) }, enabled = !busy) { Text(stringResource(R.string.monitor_refresh)) }
+                        HotspotPanel(router, state.hotspot?.takeIf { it.first == router }?.second, busy) { action ->
+                            routers.hotspot(router, action)
+                        }
                         if ((state.monitoring as? MonitoringResult.Ready)?.snapshot?.router == router) {
                             MonitorSummary((state.monitoring as MonitoringResult.Ready).snapshot, state.previous)
                         }

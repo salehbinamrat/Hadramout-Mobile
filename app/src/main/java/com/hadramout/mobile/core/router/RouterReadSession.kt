@@ -28,13 +28,16 @@ internal class RouterReadSession(
     init { require(maxReplies in 1..50002); require(maxResponseBytes in 1..(64L * 1024 * 1024)) }
 
     @Synchronized
-    fun read(command: ReadCommand): ReadResult {
+    fun read(command: ReadCommand): ReadResult = exchange(command.words())
+
+    @Synchronized
+    internal fun exchange(request: List<String>): ReadResult {
         if (closed) return ReadResult.Failure(ReadFailure.CLOSED)
         val rows = ArrayList<Map<String, String>>()
         var bytes = 0L
         var empty = false
         return try {
-            codec.writeSentence(output, command.words())
+            codec.writeSentence(output, request)
             repeat(maxReplies) {
                 val words = codec.readSentence(input)
                 bytes += words.sumOf { it.toByteArray(Charsets.UTF_8).size.toLong() }

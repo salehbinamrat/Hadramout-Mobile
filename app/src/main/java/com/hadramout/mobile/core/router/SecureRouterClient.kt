@@ -21,6 +21,7 @@ import kotlin.coroutines.resume
 internal enum class ConnectionFailure { TLS, AUTHENTICATION, LEGACY_UNSUPPORTED, PROTOCOL, TIMEOUT, IO, BUSY }
 internal sealed interface ConnectionResult {
     data class Read(val result: ReadResult) : ConnectionResult
+    data class Hotspot(val result: HotspotOutcome) : ConnectionResult
     data class Failed(val reason: ConnectionFailure) : ConnectionResult
 }
 
@@ -39,6 +40,12 @@ internal class SecureRouterClient(
     }
 
     suspend fun read(endpoint: RouterEndpoint, credentials: RouterCredentials, command: ReadCommand): ConnectionResult =
+        connect(endpoint, credentials) { ConnectionResult.Read(it.read(command)) }
+
+    suspend fun hotspot(endpoint: RouterEndpoint, credentials: RouterCredentials, action: HotspotAction): ConnectionResult =
+        connect(endpoint, credentials) { ConnectionResult.Hotspot(HotspotEngine(it::exchange).run(action)) }
+
+    private suspend fun connect(endpoint: RouterEndpoint, credentials: RouterCredentials, operation: (RouterReadSession) -> ConnectionResult): ConnectionResult =
         withTimeoutOrNull(totalTimeoutMs) {
             suspendCancellableCoroutine<ConnectionResult> { continuation ->
                 val raw = Socket()
@@ -52,7 +59,7 @@ internal class SecureRouterClient(
                             return@execute
                         }
                         val result = try {
-                            raw.use { socket -> execute(socket, endpoint, credentials, command) }
+                            raw.use { socket -> execute(socket, endpoint, credentials, operation) }
                         } catch (_: SocketTimeoutException) {
                             ConnectionResult.Failed(ConnectionFailure.TIMEOUT)
                         } catch (_: SSLException) {
@@ -74,7 +81,7 @@ internal class SecureRouterClient(
             }
         } ?: ConnectionResult.Failed(ConnectionFailure.TIMEOUT)
 
-    private fun execute(raw: Socket, endpoint: RouterEndpoint, credentials: RouterCredentials, command: ReadCommand): ConnectionResult {
+    private fun execute(raw: Socket, endpoint: RouterEndpoint, credentials: RouterCredentials, operation: (RouterReadSession) -> ConnectionResult): ConnectionResult {
         raw.connect(InetSocketAddress(endpoint.host, endpoint.port), connectTimeoutMs)
         raw.soTimeout = readTimeoutMs
         val context = SSLContext.getInstance("TLS")
@@ -98,7 +105,7 @@ internal class SecureRouterClient(
             val output = socket.outputStream
             when (RouterLogin.authenticate(input, output, credentials)) {
                 LoginResult.AUTHENTICATED -> RouterReadSession(input, output).use {
-                    ConnectionResult.Read(it.read(command))
+                    operation(it)
                 }
                 LoginResult.REJECTED -> ConnectionResult.Failed(ConnectionFailure.AUTHENTICATION)
                 LoginResult.LEGACY_UNSUPPORTED -> ConnectionResult.Failed(ConnectionFailure.LEGACY_UNSUPPORTED)
