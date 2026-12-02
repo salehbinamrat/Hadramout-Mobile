@@ -3,4 +3,15 @@
     <string name="setup_title">إدارة الشبكات</string>
     <string name="not_configured">لم تتم إضافة أي راوتر</string>
     <string name="foundation_message">نسخة تأسيسية. إدارة الراوترات وطباعة الكروت غير متاحتين بعد.</string>
+    <string name="local_networks">الشبكات المحلية</string>
+    <string name="network_name">اسم الشبكة</string>
+    <string name="add_network">إضافة شبكة</string>
+    <string name="saving">جارٍ الحفظ…</string>
+    <string name="network_added">تم حفظ الشبكة محلياً.</string>
+    <string name="invalid_network">أدخل اسماً صالحاً من 1 إلى 80 حرفاً.</string>
+    <string name="duplicate_network">توجد شبكة بهذا الاسم مسبقاً.</string>
+    <string name="storage_error">تعذر الوصول إلى التخزين المحلي.</string>
+    <string name="no_networks">لا توجد شبكات محفوظة.</string>
+    <string name="retry">إعادة المحاولة</string>
+    <string name="local_only">بيانات محلية فقط. لا يوجد اتصال فعلي بالراوتر.</string>
 </resources>
