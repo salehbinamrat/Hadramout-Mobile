@@ -41,6 +41,19 @@ jobs:
           test -x "$sdk_root/build-tools/35.0.0/aapt2"
       - name: Core tests and lint
         run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug
+      - name: Upload generated Room schema
+        uses: actions/upload-artifact@v4
+        with:
+          name: room-schema-v1
+          path: app/schemas/**/*.json
+          if-no-files-found: error
+      - name: Upload core test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-test-reports
+          path: app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
   release:
     name: Android Release
     runs-on: ubuntu-24.04
@@ -71,6 +84,13 @@ jobs:
           test -x "$sdk_root/build-tools/35.0.0/aapt2"
       - name: Tests before packaging
         run: gradle --no-daemon :app:testReleaseUnitTest :app:lintRelease
+      - name: Upload release test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-test-reports
+          path: app/build/test-results/testReleaseUnitTest/
+          if-no-files-found: warn
       - name: Build development APK and unsigned release AAB
         run: gradle --no-daemon :app:assembleDebug :app:bundleRelease
       - uses: actions/upload-artifact@v4

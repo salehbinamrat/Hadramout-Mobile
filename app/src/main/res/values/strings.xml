@@ -3,4 +3,15 @@
     <string name="setup_title">Network management</string>
     <string name="not_configured">No router configured</string>
     <string name="foundation_message">Initial foundation. Router management and voucher printing are not available yet.</string>
+    <string name="local_networks">Local networks</string>
+    <string name="network_name">Network name</string>
+    <string name="add_network">Add network</string>
+    <string name="saving">Saving…</string>
+    <string name="network_added">Network saved locally.</string>
+    <string name="invalid_network">Enter a valid name of 1–80 characters.</string>
+    <string name="duplicate_network">A network with this name already exists.</string>
+    <string name="storage_error">Unable to access local storage.</string>
+    <string name="no_networks">No networks saved.</string>
+    <string name="retry">Retry</string>
+    <string name="local_only">Local data only. No live router connection.</string>
 </resources>
