@@ -95,8 +95,10 @@ jobs:
           name: release-test-reports
           path: app/build/test-results/testReleaseUnitTest/
           if-no-files-found: warn
+      - name: Debug tests and lint before packaging
+        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug
       - name: Build development APK and unsigned release AAB
-        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:bundleRelease
+        run: gradle --no-daemon :app:assembleDebug :app:bundleRelease
       - name: Verify required packages
         shell: bash
         run: |
