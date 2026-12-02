@@ -18,7 +18,7 @@ internal object RouterInput {
             if (normalized.isEmpty() || normalized.length > 253 || normalized.split('.').any { it.isEmpty() || it.length > 63 }) return null
             if (normalized.all { it.isDigit() || it == '.' }) {
                 val parts = normalized.split('.')
-                if (parts.size != 4 || parts.any { it.length !in 1..3 || it.toIntOrNull() !in 0..255 || (it.length > 1 && it.startsWith('0')) }) return null
+                if (parts.size != 4 || parts.any { it.length !in 1..3 || (it.toIntOrNull() ?: -1) !in 0..255 || (it.length > 1 && it.startsWith('0')) }) return null
             }
             val p = port.trim().toIntOrNull() ?: return null
             if (p !in 1..65535) return null
