@@ -43,3 +43,9 @@ class RetryPolicyTest(unittest.TestCase):
         self.assertTrue(retryable(output))
         self.assertFalse(retryable(output.replace("429", "403")))
         self.assertFalse(retryable(output + "\nThere were failing tests."))
+
+    def test_sdk_pom_rate_limit_is_retryable(self):
+        output = RATE.replace("generateReleaseUnitTestLintModel", "prepareRobolectricSdk").replace("releaseUnitTestRuntimeClasspath", "robolectricSdk").replace(".jar'", ".pom'")
+        self.assertTrue(retryable(output))
+        self.assertFalse(retryable(output.replace("429", "404")))
+        self.assertFalse(retryable(output + "\n> Task :app:testDebugUnitTest FAILED"))
