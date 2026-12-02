@@ -13,7 +13,7 @@ DEPENDENCY_FAILURE = re.compile(r"Could not resolve all files for configuration"
 # Conservative: if compilation, test assertion, lint or a second distinct task failed,
 # propagate the error instead of hiding a genuine product failure.
 FAILED_TASK = re.compile(r"^> Task (\S+) FAILED\s*$", re.MULTILINE)
-ALLOWED_TASK = re.compile(r":(?:generate\w+UnitTestLintModel|check\w+AarMetadata|lintAnalyze\w+|lintReport\w+)$")
+ALLOWED_TASK = re.compile(r":(?:generate\w+UnitTestLintModel|check\w+AarMetadata|lintAnalyze\w+|lintReport\w+|prepareRobolectricSdk)$")
 PRODUCT_FAILURE = re.compile(
     r"There were failing tests|\bAssertionError\b|\b(?:\d+) tests? completed, [1-9]\d* failed"
     r"|^e: |Lint found [1-9]\d* errors?|Compilation error",

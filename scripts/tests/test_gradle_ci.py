@@ -37,3 +37,9 @@ class RetryPolicyTest(unittest.TestCase):
         sleeps = []
         self.assertEqual(7, run(["testReleaseUnitTest"], lambda _: (7, "There were failing tests"), sleeps.append))
         self.assertEqual([], sleeps)
+
+    def test_sdk_prefetch_rate_limit_is_retryable(self):
+        output = RATE.replace("generateReleaseUnitTestLintModel", "prepareRobolectricSdk").replace("releaseUnitTestRuntimeClasspath", "robolectricSdk")
+        self.assertTrue(retryable(output))
+        self.assertFalse(retryable(output.replace("429", "403")))
+        self.assertFalse(retryable(output + "\nThere were failing tests."))

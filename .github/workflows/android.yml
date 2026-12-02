@@ -41,6 +41,8 @@ jobs:
           test -x "$sdk_root/build-tools/35.0.0/aapt2"
       - name: Test CI retry policy
         run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+      - name: Prepare pinned Robolectric SDK
+        run: python3 scripts/gradle_ci.py --no-daemon :app:prepareRobolectricSdk
       - name: Core tests and lint
         run: python3 scripts/gradle_ci.py --no-daemon :app:testDebugUnitTest :app:lintDebug
       - name: Verify generated Room schema
@@ -88,6 +90,8 @@ jobs:
           test -x "$sdk_root/build-tools/35.0.0/aapt2"
       - name: Test CI retry policy
         run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+      - name: Prepare pinned Robolectric SDK
+        run: python3 scripts/gradle_ci.py --no-daemon :app:prepareRobolectricSdk
       - name: Tests before packaging
         run: python3 scripts/gradle_ci.py --no-daemon :app:testReleaseUnitTest :app:lintRelease
       - name: Verify generated Room schema
