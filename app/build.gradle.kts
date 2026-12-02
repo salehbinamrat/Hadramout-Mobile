@@ -15,8 +15,8 @@ android {
         applicationId = "com.hadramout.mobile"
         minSdk = 23
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0-dev"
+        versionCode = 4
+        versionName = "0.4.0-dev"
     }
     buildFeatures { compose = true }
     testOptions { unitTests.isIncludeAndroidResources = true }

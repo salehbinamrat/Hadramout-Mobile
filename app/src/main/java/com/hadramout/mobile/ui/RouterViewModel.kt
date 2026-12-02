@@ -1,0 +1,86 @@
+package com.hadramout.mobile.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.hadramout.mobile.core.router.DiscoveryResult
+import com.hadramout.mobile.core.router.LocalDiscovery
+import com.hadramout.mobile.data.RouterRepository
+import com.hadramout.mobile.data.RouterProbe
+import com.hadramout.mobile.data.RouterWrite
+import com.hadramout.mobile.domain.RouterInput
+import com.hadramout.mobile.domain.RouterRecord
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+internal data class RouterUiState(
+    val network: String? = null,
+    val routers: List<RouterRecord> = emptyList(),
+    val loading: Boolean = false,
+    val readError: Boolean = false,
+    val busy: Boolean = false,
+    val invalid: Boolean = false,
+    val write: RouterWrite? = null,
+    val probe: Pair<String, RouterProbe>? = null,
+    val discovery: DiscoveryResult? = null
+)
+
+internal class RouterViewModel(private val repo: RouterRepository, private val discovery: LocalDiscovery) : ViewModel() {
+    private val mutable = MutableStateFlow(RouterUiState())
+    val state = mutable.asStateFlow()
+    private var observation: Job? = null
+
+    fun select(network: String?) {
+        if (mutable.value.busy) return
+        observation?.cancel()
+        mutable.value = RouterUiState(network = network, loading = network != null)
+        if (network == null) return
+        observation = viewModelScope.launch {
+            try {
+                repo.observe(network).collect { rows ->
+                    mutable.update { it.copy(routers = rows, loading = false, readError = false) }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { mutable.update { it.copy(loading = false, readError = true) } }
+        }
+    }
+
+    fun save(id: String?, label: String, host: String, port: String) {
+        val network = mutable.value.network ?: return
+        if (mutable.value.busy) return
+        val record = RouterInput.parse(network, id, label, host, port)
+        if (record == null) { mutable.update { it.copy(invalid = true, write = null) }; return }
+        operation {
+            val result = repo.save(record, id != null)
+            mutable.update { it.copy(write = result, probe = null) }
+        }
+    }
+    fun remove(record: RouterRecord) = operation {
+        mutable.update { it.copy(write = repo.remove(record), probe = null) }
+    }
+    fun check(record: RouterRecord, username: String, password: String, remember: Boolean) = operation {
+        val result = repo.check(record, username, password, remember)
+        mutable.update { it.copy(probe = record.id.toString() to result) }
+    }
+    fun discover() = operation {
+        mutable.update { it.copy(discovery = null) }
+        val result = discovery.listen()
+        mutable.update { it.copy(discovery = result) }
+    }
+    private fun operation(block: suspend () -> Unit) {
+        if (mutable.value.busy || mutable.value.network == null) return
+        mutable.update { it.copy(busy = true, invalid = false, write = null) }
+        viewModelScope.launch {
+            try { block() } finally { mutable.update { it.copy(busy = false) } }
+        }
+    }
+    companion object {
+        fun factory(repo: RouterRepository, discovery: LocalDiscovery) = viewModelFactory {
+            initializer { RouterViewModel(repo, discovery) }
+        }
+    }
+}

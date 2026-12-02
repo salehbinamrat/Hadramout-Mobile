@@ -51,4 +51,26 @@ class HadramoutDatabaseTest {
         assertNotNull(failure)
         assertTrue(db.routers().observe("missing").first().isEmpty())
     }
+
+    @Test fun updateAndDeleteRequireCorrectNetworkScope() = runBlocking {
+        db.networks().insert(NetworkEntity("a", "A", "a"))
+        db.networks().insert(NetworkEntity("b", "B", "b"))
+        db.routers().insert(RouterEntity("r1", "a", "Main", "192.168.88.1", 8729))
+        assertEquals(0, db.routers().update("b", "r1", "Wrong", "192.168.88.2", 8729))
+        assertEquals(0, db.routers().delete("b", "r1"))
+        assertEquals("Main", db.routers().find("a", "r1")?.label)
+        assertEquals(1, db.routers().update("a", "r1", "Edited", "192.168.88.2", 8729))
+        assertEquals("Edited", db.routers().find("a", "r1")?.label)
+        assertEquals(1, db.routers().delete("a", "r1"))
+        assertNull(db.routers().find("a", "r1"))
+    }
+
+    @Test fun duplicateEndpointUpdatePreservesOriginalRecord() = runBlocking {
+        db.networks().insert(NetworkEntity("a", "A", "a"))
+        db.routers().insert(RouterEntity("r1", "a", "One", "192.168.88.1", 8729))
+        db.routers().insert(RouterEntity("r2", "a", "Two", "192.168.88.2", 8729))
+        assertNotNull(runCatching { db.routers().update("a", "r1", "Conflict", "192.168.88.2", 8729) }.exceptionOrNull())
+        assertEquals("192.168.88.1", db.routers().find("a", "r1")?.host)
+        assertEquals("One", db.routers().find("a", "r1")?.label)
+    }
 }

@@ -6,7 +6,7 @@ import time
 
 DELAYS = (30, 90)
 RATE_LIMIT = re.compile(
-    r"Could not GET 'https://repo\.maven\.apache\.org/maven2/[^'\r\n]+\.jar'\. "
+    r"Could not GET 'https://repo\.maven\.apache\.org/maven2/[^'\r\n]+\.(?:jar|pom)'\. "
     r"Received status code 429 from server: Too Many Requests"
 )
 DEPENDENCY_FAILURE = re.compile(r"Could not resolve all files for configuration")
