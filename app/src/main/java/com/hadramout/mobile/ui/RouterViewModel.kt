@@ -9,6 +9,8 @@ import com.hadramout.mobile.core.router.LocalDiscovery
 import com.hadramout.mobile.data.RouterRepository
 import com.hadramout.mobile.data.RouterProbe
 import com.hadramout.mobile.data.RouterWrite
+import com.hadramout.mobile.data.MonitoringResult
+import com.hadramout.mobile.domain.MonitoringSnapshot
 import com.hadramout.mobile.domain.RouterInput
 import com.hadramout.mobile.domain.RouterRecord
 import kotlinx.coroutines.Job
@@ -26,7 +28,9 @@ internal data class RouterUiState(
     val invalid: Boolean = false,
     val write: RouterWrite? = null,
     val probe: Pair<String, RouterProbe>? = null,
-    val discovery: DiscoveryResult? = null
+    val discovery: DiscoveryResult? = null,
+    val monitoring: MonitoringResult? = null,
+    val previous: MonitoringSnapshot? = null
 )
 
 internal class RouterViewModel(private val repo: RouterRepository, private val discovery: LocalDiscovery) : ViewModel() {
@@ -56,15 +60,21 @@ internal class RouterViewModel(private val repo: RouterRepository, private val d
         if (record == null) { mutable.update { it.copy(invalid = true, write = null) }; return }
         operation {
             val result = repo.save(record, id != null)
-            mutable.update { it.copy(write = result, probe = null) }
+            mutable.update { it.copy(write = result, probe = null, monitoring = null, previous = null) }
         }
     }
     fun remove(record: RouterRecord) = operation {
-        mutable.update { it.copy(write = repo.remove(record), probe = null) }
+        mutable.update { it.copy(write = repo.remove(record), probe = null, monitoring = null, previous = null) }
     }
     fun check(record: RouterRecord, username: String, password: String, remember: Boolean) = operation {
         val result = repo.check(record, username, password, remember)
         mutable.update { it.copy(probe = record.id.toString() to result) }
+    }
+    fun monitor(record: RouterRecord) = operation {
+        val old = (mutable.value.monitoring as? MonitoringResult.Ready)?.snapshot
+        mutable.update { it.copy(monitoring = null, previous = null) }
+        val result = repo.monitor(record)
+        mutable.update { it.copy(monitoring = result, previous = old?.takeIf { it.router == record }) }
     }
     fun discover() = operation {
         mutable.update { it.copy(discovery = null) }

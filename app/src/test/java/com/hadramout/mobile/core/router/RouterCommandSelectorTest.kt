@@ -24,7 +24,7 @@ class RouterCommandSelectorTest {
         listOf("6.42.12", "8.1", "invalid").forEach {
             assertEquals(CommandSelection.Blocked(BlockReason.UNSUPPORTED_VERSION), RouterCommandSelector(it, RouterCapabilities()).select(Resource.SYSTEM))
         }
-        assertTrue(ReadCommand.entries.all { it.path.endsWith("/print") && it.words().size == 2 })
+        assertTrue(ReadCommand.entries.all { it.path.endsWith("/print") && it.words().size == if (it.stats) 3 else 2 })
         assertTrue(ReadCommand.entries.none { it.properties.contains("password") })
     }
 }
