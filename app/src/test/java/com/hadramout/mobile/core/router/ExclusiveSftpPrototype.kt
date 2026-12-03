@@ -10,10 +10,10 @@ import java.io.OutputStream
 
 /** Test-only SFTP v3 experiment, intentionally absent from APK/AAB. SSH transport,
  * portal scope, durable recovery, and real RouterOS integration are separate gates.
- * Acknowledged is NOT verified content or power-loss durability.
+ * Acknowledged is NOT verified content; Verified means exact read-back, not power-loss durability.
  */
 internal object ExclusiveSftpPrototype {
-    enum class Result { Invalid, Refused, Unknown, Acknowledged }
+    enum class Result { Invalid, Refused, Unknown, Acknowledged, Verified }
     private const val MAX_PACKET = 32768
     private const val CHUNK = 16384
     private const val OPEN_EXCLUSIVE = 0x02 or 0x08 or 0x20 // WRITE | CREAT | EXCL; never TRUNC
@@ -23,7 +23,13 @@ internal object ExclusiveSftpPrototype {
         SftpPolicy.path(path) &&
         Regex("hadramout-[a-z0-9][a-z0-9_-]{0,63}\\.(?:png|jpg|jpeg|gif|webp|ico|woff|woff2|ttf)").matches(path.substringAfterLast('/'))
 
-    fun create(input: InputStream,output: OutputStream,path: String,bytes: ByteArray): Result {
+    fun create(input: InputStream,output: OutputStream,path: String,bytes: ByteArray): Result =
+        transfer(input,output,path,bytes,false)
+
+    fun createVerified(input: InputStream,output: OutputStream,path: String,bytes: ByteArray): Result =
+        transfer(input,output,path,bytes,true)
+
+    private fun transfer(input: InputStream,output: OutputStream,path: String,bytes: ByteArray,verify: Boolean): Result {
         if(!eligible(path,bytes.size)) return Result.Invalid
         val data=bytes.copyOf()
         val reader=DataInputStream(input)
@@ -84,7 +90,33 @@ internal object ExclusiveSftpPrototype {
                     return Result.Unknown
                 offset+=count
             }
-            if(status(request(4){blob(handle)})==0) Result.Acknowledged else Result.Unknown
+            if(status(request(4){blob(handle)})!=0) return Result.Unknown
+            if(!verify) return Result.Acknowledged
+            // Reopen READ only. Never create, truncate or repair on verification failure.
+            val reopened=request(3){blob(path.toByteArray(Charsets.UTF_8));writeInt(1);writeInt(0)}
+            if(reopened.first!=102) return Result.Unknown
+            val readHandle=reopened.second.blob(256)
+            if(readHandle.isEmpty() || reopened.second.available()!=0) return Result.Unknown
+            offset=0
+            // Accept short positive reads; cap requests to prevent a pathological peer
+            // from stretching verification indefinitely. Outer caller owns deadline.
+            var reads=0
+            while(offset<data.size) {
+                if(++reads>256) return Result.Unknown
+                val count=minOf(CHUNK,data.size-offset)
+                val response=request(5){blob(readHandle);writeLong(offset.toLong());writeInt(count)}
+                if(response.first!=103) return Result.Unknown
+                val part=response.second.blob(count)
+                if(part.isEmpty() || response.second.available()!=0) return Result.Unknown
+                val equal=part.indices.all { part[it]==data[offset+it] }
+                part.fill(0)
+                if(!equal) return Result.Unknown
+                offset+=part.size
+            }
+            // Require explicit EOF at exactly the expected length.
+            val eof=request(5){blob(readHandle);writeLong(data.size.toLong());writeInt(1)}
+            if(eof.first!=101 || status(eof)!=1) return Result.Unknown
+            if(status(request(4){blob(readHandle)})!=0) Result.Unknown else Result.Verified
         } catch(_: IOException) { if(opening) Result.Unknown else Result.Refused }
         finally { data.fill(0) }
     }
