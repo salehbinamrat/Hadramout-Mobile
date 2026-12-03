@@ -174,4 +174,6 @@
     <string name="bind_enable_warning">Enabling this rule affects access according to its current type. Confirm the target and check client access.</string>
     <string name="bind_disable_warning">Disabling this rule may change client access or address translation.</string>
     <string name="bind_remove_warning">Delete only this disabled rule. Reload to verify; no automatic recreation.</string>
+    <string name="bind_edit_address">Edit addresses and server</string>
+    <string name="bind_edit_address_warning">Only disabled regular bindings. Leave translated address empty to request no translation. Check IP availability on the network separately; this checks binding records only. Reload and confirm before enabling.</string>
 </resources>

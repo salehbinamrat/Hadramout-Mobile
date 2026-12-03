@@ -8,6 +8,7 @@ import java.security.MessageDigest
 internal sealed interface AuxiliaryAction {
     data class RemoveCookie(val row: CatalogRow): AuxiliaryAction
     data class AddBinding(val address: String, val mac: String, val server: String): AuxiliaryAction
+    data class EditBinding(val row: CatalogRow, val address: String, val mac: String, val server: String, val translated: String): AuxiliaryAction
     data class SetBindingEnabled(val row: CatalogRow, val enabled: Boolean): AuxiliaryAction
     data class RemoveBinding(val row: CatalogRow): AuxiliaryAction
     data class SetBindingType(val row: CatalogRow, val type: String): AuxiliaryAction
@@ -50,13 +51,27 @@ internal object AuxiliaryValidation {
     }
     fun server(value: String?) = value != null && value.length in 1..80 && value == value.trim() &&
         value.none { it.isISOControl() } && !value.equals("all",true)
-    fun addBinding(address: String, mac: String, server: String) = ipv4(address) && !address.contains('/') &&
+    fun unicast(value: String): Boolean {
+        if (!ipv4(value) || value.contains('/')) return false
+        val first = value.substringBefore('.').toInt()
+        return first in 1..223 && first != 127
+    }
+    fun translation(value: String?): String? {
+        if (value == null || value.isEmpty() || value == "0.0.0.0") return ""
+        val ip = value.removeSuffix("/32")
+        return ip.takeIf(::unicast)
+    }
+    fun addBinding(address: String, mac: String, server: String) = unicast(address) &&
         mac(mac) && server(server) && (mac.substring(0,2).toInt(16) and 1)==0
     fun disabled(value: String?) = when(value) { "true","yes" -> true; "false","no" -> false; else -> null }
     fun binding(row: CatalogRow) = HotspotValidation.id(row.id) && mac(row.fields["mac-address"]) &&
         ipv4(row.fields["address"]) && type(row.fields["type"].orEmpty()) &&
         row.fields["dynamic"] in setOf("false","no") && row.fields["disabled"] in setOf("false","no","true","yes") &&
         !row.fields["server"].isNullOrBlank() && row.fields["server"] != "all"
+    fun editBinding(row: CatalogRow, address: String, mac: String, server: String, translated: String): Boolean =
+        binding(row) && disabled(row.fields["disabled"]) == true && row.fields["type"] == "regular" &&
+        addBinding(address,mac,server) && (translated.isEmpty() || unicast(translated)) &&
+        translation(row.fields["to-address"]) != null
     fun text(value: String): Boolean = value.toByteArray(Charsets.UTF_8).size in 1..4096 &&
         value.none { it == '\u0000' || it == '\uFFFD' || (it.isISOControl() && it !in listOf('\n','\r','\t')) } &&
         String(value.toByteArray(Charsets.UTF_8), Charsets.UTF_8) == value
@@ -81,6 +96,7 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
         return when(action) {
             is AuxiliaryAction.RemoveCookie -> removeCookie(action.row)
             is AuxiliaryAction.AddBinding -> addBinding(action)
+            is AuxiliaryAction.EditBinding -> editBinding(action)
             is AuxiliaryAction.SetBindingEnabled -> changeBindingEnabled(action.row,action.enabled)
             is AuxiliaryAction.RemoveBinding -> removeBinding(action.row)
             is AuxiliaryAction.SetBindingType -> binding(action.row, action.type)
@@ -116,7 +132,10 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
 
     // Conservative collision policy: unknown/wildcard/range rules in the same
     // server scope (including all) block creation or enabling; never guess precedence.
-    private fun conflicts(rows: List<Map<String,String>>, address: String, mac: String, server: String, except: String? = null): Boolean {
+    private fun conflicts(rows: List<Map<String,String>>, address: String, mac: String, server: String, except: String? = null, destination: String = ""): Boolean {
+        val ids = rows.map { it[".id"] }
+        if (ids.any { it == null || !HotspotValidation.id(it) } || ids.toSet().size != ids.size) return true
+        val targets = setOf(address.removeSuffix("/32"),destination).filter { it.isNotEmpty() }.toSet()
         return rows.any { r ->
             if (except != null && r[".id"] == except) false
             else {
@@ -129,8 +148,8 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
                     val translated = r["to-address"]
                     !AuxiliaryValidation.ipv4(ip) || !AuxiliaryValidation.mac(hardware) ||
                         (translated != null && translated.isNotEmpty() && translated != "0.0.0.0" && !AuxiliaryValidation.ipv4(translated)) ||
-                        ip?.removeSuffix("/32") == address.removeSuffix("/32") ||
-                        translated?.removeSuffix("/32") == address.removeSuffix("/32") ||
+                        ip?.removeSuffix("/32") in targets ||
+                        translated?.removeSuffix("/32") in targets ||
                         hardware.equals(mac,ignoreCase=true)
                 }
             }
@@ -162,18 +181,55 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
         return if (!conflicts(after,action.address,action.mac,action.server,added[".id"])) AuxiliaryOutcome.Verified else AuxiliaryOutcome.Unknown
     }
 
+    private fun editBinding(action: AuxiliaryAction.EditBinding): AuxiliaryOutcome {
+        val row = action.row
+        if (!AuxiliaryValidation.editBinding(row,action.address,action.mac,action.server,action.translated)) return AuxiliaryOutcome.Invalid
+        val currentTranslation = AuxiliaryValidation.translation(row.fields["to-address"]) ?: return AuxiliaryOutcome.Invalid
+        if (row.fields["address"]?.removeSuffix("/32") == action.address &&
+            row.fields["mac-address"].equals(action.mac,ignoreCase=true) && row.fields["server"] == action.server &&
+            currentTranslation == action.translated) return AuxiliaryOutcome.Invalid
+        if (!serverAvailable(action.server)) return AuxiliaryOutcome.Unavailable
+        val before = read(ReadCommand.HOTSPOT_BINDINGS) ?: return AuxiliaryOutcome.Unavailable
+        val actual = before.singleOrNull { it[".id"] == row.id } ?: return AuxiliaryOutcome.Stale
+        if (bindingFields.any { actual[it] != row.fields[it] }) return AuxiliaryOutcome.Stale
+        if (conflicts(before,action.address,action.mac,action.server,row.id,action.translated)) return AuxiliaryOutcome.Stale
+        // Do not write disabled/type: preserve those fields; never activate the edited rule.
+        val words = listOf("/ip/hotspot/ip-binding/set","=.id=${row.id}","=address=${action.address}",
+            "=mac-address=${action.mac.uppercase()}","=server=${action.server}","=to-address=${action.translated}")
+        if (!write(words)) return AuxiliaryOutcome.Unknown
+        val rows = read(ReadCommand.HOTSPOT_BINDINGS) ?: return AuxiliaryOutcome.Unknown
+        val after = rows.singleOrNull { it[".id"] == row.id } ?: return AuxiliaryOutcome.Unknown
+        val matches = after["address"]?.removeSuffix("/32") == action.address &&
+            after["mac-address"].equals(action.mac,ignoreCase=true) && after["server"] == action.server &&
+            AuxiliaryValidation.translation(after["to-address"]) == action.translated &&
+            after["type"] == "regular" && AuxiliaryValidation.disabled(after["disabled"]) == true &&
+            AuxiliaryValidation.disabled(after["dynamic"]) == false
+        return if (matches && !conflicts(rows,action.address,action.mac,action.server,row.id,action.translated)) AuxiliaryOutcome.Verified else AuxiliaryOutcome.Unknown
+    }
+
     private fun changeBindingEnabled(row: CatalogRow, enabled: Boolean): AuxiliaryOutcome {
         if (!AuxiliaryValidation.binding(row) || AuxiliaryValidation.disabled(row.fields["disabled"]) == !enabled) return AuxiliaryOutcome.Invalid
         val before = read(ReadCommand.HOTSPOT_BINDINGS) ?: return AuxiliaryOutcome.Unavailable
         val actual = before.singleOrNull { it[".id"]==row.id } ?: return AuxiliaryOutcome.Stale
         if (bindingFields.any { actual[it]!=row.fields[it] }) return AuxiliaryOutcome.Stale
         if (enabled) {
-            if (!serverAvailable(row.fields.getValue("server"))) return AuxiliaryOutcome.Unavailable
-            if (conflicts(before,row.fields.getValue("address"),row.fields.getValue("mac-address"),row.fields.getValue("server"),row.id)) return AuxiliaryOutcome.Stale
+            val address = row.fields.getValue("address").removeSuffix("/32")
+            val mac = row.fields.getValue("mac-address")
+            val server = row.fields.getValue("server")
+            val destination = AuxiliaryValidation.translation(row.fields["to-address"]) ?: return AuxiliaryOutcome.Invalid
+            if (!AuxiliaryValidation.addBinding(address,mac,server)) return AuxiliaryOutcome.Invalid
+            if (destination.isNotEmpty() && row.fields["type"] != "regular") return AuxiliaryOutcome.Invalid
+            if (!serverAvailable(server)) return AuxiliaryOutcome.Unavailable
+            if (conflicts(before,address,mac,server,row.id,destination)) return AuxiliaryOutcome.Stale
         }
         if (!write(listOf("/ip/hotspot/ip-binding/set","=.id=${row.id}","=disabled=${if(enabled) "no" else "yes"}"))) return AuxiliaryOutcome.Unknown
-        val after = read(ReadCommand.HOTSPOT_BINDINGS)?.singleOrNull { it[".id"]==row.id } ?: return AuxiliaryOutcome.Unknown
-        return if (AuxiliaryValidation.disabled(after["disabled"])==!enabled && bindingFields.filter { it!="disabled" }.all { after[it]==actual[it] }) AuxiliaryOutcome.Verified else AuxiliaryOutcome.Unknown
+        val rows = read(ReadCommand.HOTSPOT_BINDINGS) ?: return AuxiliaryOutcome.Unknown
+        val after = rows.singleOrNull { it[".id"]==row.id } ?: return AuxiliaryOutcome.Unknown
+        val verified = AuxiliaryValidation.disabled(after["disabled"])==!enabled && bindingFields.filter { it!="disabled" }.all { after[it]==actual[it] }
+        if (!verified) return AuxiliaryOutcome.Unknown
+        if (enabled && conflicts(rows,row.fields.getValue("address"),row.fields.getValue("mac-address"),row.fields.getValue("server"),row.id,
+            AuxiliaryValidation.translation(row.fields["to-address"]) ?: return AuxiliaryOutcome.Unknown)) return AuxiliaryOutcome.Unknown
+        return AuxiliaryOutcome.Verified
     }
 
     private fun removeBinding(row: CatalogRow): AuxiliaryOutcome {

@@ -46,6 +46,7 @@ internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: C
             TextButton(onClick={mode=5},enabled=!busy){Text(stringResource(if(disabled) R.string.bind_enable else R.string.bind_disable))}
             TextButton(onClick={mode=2},enabled=!busy&&disabled){Text(stringResource(R.string.aux_binding_edit))}
             TextButton(onClick={mode=6},enabled=!busy&&disabled){Text(stringResource(R.string.bind_remove))}
+            if(disabled && row.fields["type"]=="regular") BindingAddressEditor(router,row,busy,apply)
         }
         CatalogKind.PORTAL -> if(AuxiliaryValidation.file(row)) {
             TextButton(onClick={apply(AuxiliaryAction.Backup(row))},enabled=!busy){Text(stringResource(R.string.aux_backup))}
