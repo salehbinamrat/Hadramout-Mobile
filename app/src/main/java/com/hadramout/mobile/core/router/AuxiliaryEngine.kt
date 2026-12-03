@@ -18,6 +18,8 @@ internal sealed interface AuxiliaryAction {
     data class Download(val row: CatalogRow): AuxiliaryAction
     data class SftpDownload(val row: CatalogRow, val port: Int, val pin: String): AuxiliaryAction
     data class FindBackups(val path: String): AuxiliaryAction
+    data class InspectJournal(val path:String):AuxiliaryAction
+    data class ReviewJournal(val path:String,val id:String):AuxiliaryAction
     class CreateFile(val path: String, val text: String): AuxiliaryAction {
         override fun toString() = "CreateFile([REDACTED])"
     }
@@ -35,6 +37,9 @@ internal sealed interface AuxiliaryOutcome {
     data object Unavailable: AuxiliaryOutcome
     data object Unknown: AuxiliaryOutcome
     data object BackupFailed: AuxiliaryOutcome
+    data object JournalFailed:AuxiliaryOutcome
+    data class JournalStatus(val path:String,val entry:PortalMutationEntry?):AuxiliaryOutcome
+    data class JournalBlocked(val path:String,val entry:PortalMutationEntry):AuxiliaryOutcome
     data class BackedUp(val id: String): AuxiliaryOutcome
     data class Backups(val ids: List<String>): AuxiliaryOutcome
     data class RecoveryList(val path: String, val ids: List<String>, val unreadable: Int): AuxiliaryOutcome
@@ -132,7 +137,7 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
             is AuxiliaryAction.Preview -> preview(action.row, fileLimit)
             is AuxiliaryAction.SftpDownload -> AuxiliaryOutcome.Invalid // separate SSH transport, never API fallback
             is AuxiliaryAction.Download -> if (fileLimit==PortalText.MODERN_LIMIT) PortalDownload.read(action.row,version,::read,chunk) else downloadLegacy(action.row,fileLimit)
-            is AuxiliaryAction.FindBackups -> AuxiliaryOutcome.Invalid
+            is AuxiliaryAction.FindBackups,is AuxiliaryAction.InspectJournal,is AuxiliaryAction.ReviewJournal -> AuxiliaryOutcome.Invalid
             is AuxiliaryAction.CreateFile -> createFile(action.path,action.text,null,fileLimit)
             is AuxiliaryAction.RecreateFile -> createFile(action.path,null,action.backupId,fileLimit)
             is AuxiliaryAction.RemoveFile -> removeFile(action.row,action.expectedDigest,fileLimit)

@@ -25,6 +25,7 @@ internal fun CatalogPanel(router: RouterRecord, result: CatalogResult?, auxiliar
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.aux_scope))
         AuxiliaryStatus(auxiliary)
+        PortalJournalPanel(router,auxiliary,busy,apply)
         CatalogKind.entries.forEach { kind ->
             OutlinedButton(onClick = { load(kind) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(catalogTitle(kind)))

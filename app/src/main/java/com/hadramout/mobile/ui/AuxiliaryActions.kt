@@ -27,6 +27,9 @@ internal fun AuxiliaryStatus(outcome: AuxiliaryOutcome?) {
         AuxiliaryOutcome.Invalid -> Text(stringResource(R.string.hs_invalid))
         AuxiliaryOutcome.Stale -> Text(stringResource(R.string.hs_stale))
         AuxiliaryOutcome.Unavailable -> Text(stringResource(R.string.catalog_unavailable))
+        AuxiliaryOutcome.JournalFailed -> Text(stringResource(R.string.portal_journal_failed),color=MaterialTheme.colorScheme.error)
+        is AuxiliaryOutcome.JournalStatus -> Unit // displayed in PortalJournalPanel
+        is AuxiliaryOutcome.JournalBlocked -> Text(stringResource(R.string.portal_journal_blocked,outcome.path),color=MaterialTheme.colorScheme.error)
         AuxiliaryOutcome.BackupFailed -> Text(stringResource(R.string.aux_backup_failed),color=MaterialTheme.colorScheme.error)
         is AuxiliaryOutcome.BackedUp -> SelectionContainer { Text(stringResource(R.string.aux_backup_id,outcome.id)) }
         is AuxiliaryOutcome.FileVerified -> SelectionContainer { Text(stringResource(R.string.aux_file_verified,outcome.backupId)) }
