@@ -144,6 +144,20 @@ internal class RouterRepository(private val dao: RouterDao, private val vault: C
             if(action is AuxiliaryAction.FindBackups) return@withLock kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PortalRecovery.find(scoped,action.path) }
             if(action is AuxiliaryAction.ListBackups) return@withLock if(AuxiliaryValidation.file(action.row)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AuxiliaryOutcome.Backups(scoped.list(action.row.title)) } else AuxiliaryOutcome.Invalid
             val credentials=(vault.load(record.endpoint()) as? VaultRead.Found)?.credentials ?: return@withLock AuxiliaryOutcome.Unavailable
+            if(action is AuxiliaryAction.SftpDownload) {
+                if(!SftpPolicy.eligible(action.row,action.port,action.pin)) return@withLock AuxiliaryOutcome.Invalid
+                suspend fun current(): CatalogRow? {
+                    val result=RouterCatalog { command ->
+                        val answer=client.read(record.endpoint(),credentials,command) as? ConnectionResult.Read
+                        (answer?.result as? ReadResult.Success)?.rows
+                    }.load(CatalogKind.PORTAL) as? CatalogResult.Ready
+                    return result?.rows?.singleOrNull { it.id==action.row.id && it.title==action.row.title }
+                }
+                if(current()!=action.row) return@withLock AuxiliaryOutcome.Stale
+                val result=PinnedSftpClient.read(record.endpoint(),credentials,action.row,action.port,action.pin)
+                if(result is AuxiliaryOutcome.Downloaded && current()!=action.row) return@withLock AuxiliaryOutcome.Stale
+                return@withLock result
+            }
             when(val result=client.auxiliary(record.endpoint(),credentials,action,scoped)) {
                 is ConnectionResult.Auxiliary -> result.result
                 else -> AuxiliaryOutcome.Unknown
