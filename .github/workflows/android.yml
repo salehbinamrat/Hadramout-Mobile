@@ -41,6 +41,16 @@ jobs:
           test -x "$sdk_root/build-tools/35.0.0/aapt2"
       - name: Test CI retry policy
         run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+      - name: Require local OpenSSH SFTP lab
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! test -x /usr/lib/openssh/sftp-server; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends openssh-sftp-server
+          fi
+          test -x /usr/lib/openssh/sftp-server
+          echo "HADRAMOUT_SFTP_SERVER=/usr/lib/openssh/sftp-server" >> "$GITHUB_ENV"
       - name: Prepare pinned Robolectric SDK
         run: python3 scripts/gradle_ci.py --no-daemon :app:prepareRobolectricSdk
       - name: Core tests and lint
@@ -90,6 +100,16 @@ jobs:
           test -x "$sdk_root/build-tools/35.0.0/aapt2"
       - name: Test CI retry policy
         run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+      - name: Require local OpenSSH SFTP lab
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! test -x /usr/lib/openssh/sftp-server; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends openssh-sftp-server
+          fi
+          test -x /usr/lib/openssh/sftp-server
+          echo "HADRAMOUT_SFTP_SERVER=/usr/lib/openssh/sftp-server" >> "$GITHUB_ENV"
       - name: Prepare pinned Robolectric SDK
         run: python3 scripts/gradle_ci.py --no-daemon :app:prepareRobolectricSdk
       - name: Tests before packaging
