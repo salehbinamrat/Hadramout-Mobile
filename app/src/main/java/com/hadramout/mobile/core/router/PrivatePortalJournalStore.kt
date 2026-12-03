@@ -16,6 +16,8 @@ internal class PrivatePortalJournalStore(context:Context):PortalJournalStore {
         val file=File(root,key)
         if(!root.exists()) return JournalRead.Missing
         if(!root.isDirectory) return JournalRead.Failed
+        // Do not interpret an orphaned in-progress record as a fresh path.
+        if(!file.exists() && File(root,"$key.new").exists() && !File(root,"$key.bak").exists()) return JournalRead.Failed
         return try {
             val text=AtomicFile(file).openRead().use { stream ->
                 val data=ByteArray(513)

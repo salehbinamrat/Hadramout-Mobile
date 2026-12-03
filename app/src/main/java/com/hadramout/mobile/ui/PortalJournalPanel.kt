@@ -13,12 +13,12 @@ import com.hadramout.mobile.domain.RouterRecord
 internal fun PortalJournalPanel(router:RouterRecord,outcome:AuxiliaryOutcome?,busy:Boolean,apply:(AuxiliaryAction)->Unit) {
     var expanded by remember(router.id){mutableStateOf(false)}
     var path by remember(router.id){mutableStateOf("")}
-    var confirm by remember(router.id){mutableStateOf(false)}
     val status=when(outcome) {
         is AuxiliaryOutcome.JournalStatus -> outcome
         is AuxiliaryOutcome.JournalBlocked -> AuxiliaryOutcome.JournalStatus(outcome.path,outcome.entry)
         else -> null
     }
+    var confirm by remember(router.id,status?.entry?.id){mutableStateOf(false)}
     TextButton(onClick={expanded=!expanded},enabled=!busy){Text(stringResource(R.string.portal_journal_open))}
     if(!expanded && status==null)return
     val target=path.trim()
