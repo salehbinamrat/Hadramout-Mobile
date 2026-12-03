@@ -154,12 +154,15 @@
     <string name="aux_regular">عادي</string>
     <string name="aux_blocked">محظور</string>
     <string name="aux_bypassed">تجاوز المصادقة</string>
-    <string name="aux_replace_warning">ملف نصي UTF-8 موجود فقط حتى 4096 بايت. ألصق المحتوى البديل كاملاً. تحفظ نسخة مشفرة من الملف الحالي أولاً. قد يؤدي HTML غير صالح إلى تعطل الدخول؛ اختبر في بيئة تجريبية.</string>
+    <string name="aux_replace_warning">ملف نصي UTF-8 موجود فقط حتى 4096 بايت. عدّل النص الحالي المتحقق منه. يمنع الحفظ إذا تغير المصدر. تحفظ نسخة مشفرة من الملف الحالي أولاً. قد يؤدي HTML غير صالح إلى تعطل الدخول؛ اختبر في بيئة تجريبية.</string>
     <string name="aux_new_text">المحتوى البديل الكامل</string>
-    <string name="aux_restore_warning">أدخل معرف نسخة تخص هذا الراوتر والمسار فقط. يحفظ المحتوى الحالي قبل الاستعادة. النسخ محلية لهذا التثبيت.</string>
+    <string name="aux_restore_warning">اختر نسخة تخص هذا الراوتر والمسار فقط. يحفظ المحتوى الحالي قبل الاستعادة. النسخ محلية لهذا التثبيت.</string>
     <string name="aux_backup_key">معرف النسخة</string>
     <string name="aux_backup_failed">تعذر حفظ النسخة أو قراءتها. لم تتم محاولة كتابة الملف.</string>
     <string name="aux_backup_id">النسخة المشفرة: %1$s</string>
     <string name="aux_file_verified">تم التحقق من محتوى الملف. نسخة المحتوى السابق: %1$s</string>
     <string name="aux_backup_count">النسخ المحلية: %1$d</string>
+    <string name="aux_preview">قراءة الملف الحالي</string>
+    <string name="aux_preview_ready">تمت قراءة الملف الحالي. عدّل أو استعد من صف الملف؛ أعد القراءة إذا تغير.</string>
+    <string name="aux_preview_size">المعاينة المتحققة: %1$d بايت</string>
 </resources>

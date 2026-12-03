@@ -154,12 +154,15 @@
     <string name="aux_regular">Regular</string>
     <string name="aux_blocked">Blocked</string>
     <string name="aux_bypassed">Bypassed</string>
-    <string name="aux_replace_warning">Existing UTF-8 text only, up to 4096 bytes. Paste the full replacement. An encrypted version of the current file is saved first. Invalid HTML can break login; verify in a test environment.</string>
+    <string name="aux_replace_warning">Existing UTF-8 text only, up to 4096 bytes. Edit the verified current text. A changed source will block the write. An encrypted version of the current file is saved first. Invalid HTML can break login; verify in a test environment.</string>
     <string name="aux_new_text">Full replacement content</string>
-    <string name="aux_restore_warning">Enter a backup ID for this exact router and path. Current contents are backed up before restoring. Backups stay on this installation.</string>
+    <string name="aux_restore_warning">Select a backup for this exact router and path. Current contents are backed up before restoring. Backups stay on this installation.</string>
     <string name="aux_backup_key">Backup UUID</string>
     <string name="aux_backup_failed">Backup could not be saved or read. No file write was attempted.</string>
     <string name="aux_backup_id">Encrypted backup: %1$s</string>
     <string name="aux_file_verified">File contents verified. Previous version backup: %1$s</string>
     <string name="aux_backup_count">Local backups: %1$d</string>
+    <string name="aux_preview">Read current file</string>
+    <string name="aux_preview_ready">Current file read. Edit or restore from its row; reload if the file changes.</string>
+    <string name="aux_preview_size">Verified preview: %1$d bytes</string>
 </resources>

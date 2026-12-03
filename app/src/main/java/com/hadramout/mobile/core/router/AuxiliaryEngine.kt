@@ -3,16 +3,18 @@ package com.hadramout.mobile.core.router
 import com.hadramout.mobile.core.RouterOsFamily
 import com.hadramout.mobile.core.RouterOsVersion
 import java.util.UUID
+import java.security.MessageDigest
 
 internal sealed interface AuxiliaryAction {
     data class RemoveCookie(val row: CatalogRow): AuxiliaryAction
     data class SetBindingType(val row: CatalogRow, val type: String): AuxiliaryAction
     data class Backup(val row: CatalogRow): AuxiliaryAction
     data class ListBackups(val row: CatalogRow): AuxiliaryAction
-    class Replace(val row: CatalogRow, val text: String): AuxiliaryAction {
+    data class Preview(val row: CatalogRow): AuxiliaryAction
+    class Replace(val row: CatalogRow, val text: String, val expectedDigest: String): AuxiliaryAction {
         override fun toString() = "Replace([REDACTED])"
     }
-    data class Restore(val row: CatalogRow, val backupId: String): AuxiliaryAction
+    data class Restore(val row: CatalogRow, val backupId: String, val expectedDigest: String): AuxiliaryAction
 }
 internal sealed interface AuxiliaryOutcome {
     data object Verified: AuxiliaryOutcome
@@ -24,6 +26,9 @@ internal sealed interface AuxiliaryOutcome {
     data class BackedUp(val id: String): AuxiliaryOutcome
     data class Backups(val ids: List<String>): AuxiliaryOutcome
     data class FileVerified(val backupId: String): AuxiliaryOutcome
+    class Previewed(val row: CatalogRow, val text: String, val digest: String, val backupIds: List<String>): AuxiliaryOutcome {
+        override fun toString() = "Previewed([REDACTED])"
+    }
 }
 internal interface PortalBackups {
     fun save(path: String, contents: String): String?
@@ -50,6 +55,9 @@ internal object AuxiliaryValidation {
     fun file(row: CatalogRow): Boolean = HotspotValidation.id(row.id) &&
         row.title.substringAfterLast('.').lowercase() in setOf("html","htm","css","js","json","txt") &&
         PortalPath.directory(row.title) == row.title
+    fun digest(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+    fun validDigest(value: String) = Regex("[0-9a-f]{64}").matches(value)
     fun backupId(id: String) = runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false)
 }
 
@@ -65,10 +73,11 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
         return when(action) {
             is AuxiliaryAction.RemoveCookie -> removeCookie(action.row)
             is AuxiliaryAction.SetBindingType -> binding(action.row, action.type)
-            is AuxiliaryAction.Backup -> portal(action.row, null, null, false)
+            is AuxiliaryAction.Backup -> portal(action.row, null, null, false, null)
             is AuxiliaryAction.ListBackups -> if (AuxiliaryValidation.file(action.row)) AuxiliaryOutcome.Backups(backups.list(action.row.title)) else AuxiliaryOutcome.Invalid
-            is AuxiliaryAction.Replace -> portal(action.row, action.text, null, true)
-            is AuxiliaryAction.Restore -> portal(action.row, null, action.backupId, true)
+            is AuxiliaryAction.Preview -> preview(action.row)
+            is AuxiliaryAction.Replace -> portal(action.row, action.text, null, true, action.expectedDigest)
+            is AuxiliaryAction.Restore -> portal(action.row, null, action.backupId, true, action.expectedDigest)
         }
     }
     private fun removeCookie(row: CatalogRow): AuxiliaryOutcome {
@@ -105,12 +114,21 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
         if (!AuxiliaryValidation.text(text) || text.toByteArray(Charsets.UTF_8).size != size) return null
         return FileState(text,size)
     }
-    private fun portal(row: CatalogRow, replacement: String?, restoreId: String?, change: Boolean): AuxiliaryOutcome {
+    private fun preview(row: CatalogRow): AuxiliaryOutcome {
+        if (!AuxiliaryValidation.file(row)) return AuxiliaryOutcome.Invalid
+        val current = file(row) ?: return AuxiliaryOutcome.Unavailable
+        return AuxiliaryOutcome.Previewed(row, current.contents, AuxiliaryValidation.digest(current.contents),
+            backups.list(row.title).filter(AuxiliaryValidation::backupId).take(256))
+    }
+    private fun portal(row: CatalogRow, replacement: String?, restoreId: String?, change: Boolean, expectedDigest: String?): AuxiliaryOutcome {
         if (!AuxiliaryValidation.file(row) || replacement?.let { !AuxiliaryValidation.text(it) } == true ||
-            restoreId?.let { !AuxiliaryValidation.backupId(it) } == true) return AuxiliaryOutcome.Invalid
+            restoreId?.let { !AuxiliaryValidation.backupId(it) } == true ||
+            (change && (expectedDigest == null || !AuxiliaryValidation.validDigest(expectedDigest)))) return AuxiliaryOutcome.Invalid
         val before = file(row) ?: return AuxiliaryOutcome.Unavailable
+        if (change && AuxiliaryValidation.digest(before.contents) != expectedDigest) return AuxiliaryOutcome.Stale
         val desired = if (restoreId != null) backups.load(row.title,restoreId) ?: return AuxiliaryOutcome.BackupFailed else replacement
         if (change && (desired == null || !AuxiliaryValidation.text(desired))) return AuxiliaryOutcome.Invalid
+        if (change && desired == before.contents) return AuxiliaryOutcome.Invalid
         val backup = backups.save(row.title,before.contents) ?: return AuxiliaryOutcome.BackupFailed
         if (!change) return AuxiliaryOutcome.BackedUp(backup)
         // Re-read after durable backup; no write if another admin changed the content.
