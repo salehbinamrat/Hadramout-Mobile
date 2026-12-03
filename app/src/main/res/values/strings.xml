@@ -206,4 +206,19 @@
     <string name="portal_compare_different">Contents differ; this is not a matching prefix.</string>
     <string name="portal_compare_unavailable">Could not complete the comparison.</string>
     <string name="portal_compare_notice">Comparison is read-only and uses the downloaded snapshot, not a fresh live read. It does not establish the cause of any difference or authorize automatic resume.</string>
+    <string name="portal_journal_open">File operation journal</string>
+    <string name="portal_journal_inspect">Inspect last operation for path</string>
+    <string name="portal_journal_empty">No recorded operation for this path.</string>
+    <string name="portal_journal_failed">Could not safely record or read operation. Inspect local storage and the router before proceeding.</string>
+    <string name="portal_journal_blocked">Unresolved operation for %1$s. Inspect its journal before another change.</string>
+    <string name="portal_journal_pending">Pending — may have been interrupted.</string>
+    <string name="portal_journal_uncertain">Uncertain — inspect the router before any change.</string>
+    <string name="portal_journal_verified">Verified at the time of operation.</string>
+    <string name="portal_journal_refused">Refused before mutation.</string>
+    <string name="portal_journal_reviewed">Manually reviewed; success not established.</string>
+    <string name="portal_journal_review">Confirm independent review</string>
+    <string name="portal_journal_review_warning">Confirm you independently checked %1$s and relevant backups. This only clears the local block; it does not modify the router or establish success. Do not confirm if unsure.</string>
+    <string name="portal_journal_replace">Replace contents</string>
+    <string name="portal_journal_restore">Restore backup</string>
+    <string name="portal_journal_remove">Remove file</string>
 </resources>

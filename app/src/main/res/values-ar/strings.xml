@@ -206,4 +206,19 @@
     <string name="portal_compare_different">المحتوى مختلف، ولا يوجد تطابق كامل في الجزء المشترك.</string>
     <string name="portal_compare_unavailable">تعذر إكمال المقارنة.</string>
     <string name="portal_compare_notice">المقارنة للقراءة فقط وتستخدم النسخة المقروءة سابقاً، وليس قراءة حية جديدة. لا تحدد سبب الاختلاف ولا تسمح باستئناف الرفع تلقائياً.</string>
+    <string name="portal_journal_open">سجل عمليات الملفات</string>
+    <string name="portal_journal_inspect">فحص آخر عملية لهذا المسار</string>
+    <string name="portal_journal_empty">لا توجد عملية مسجلة لهذا المسار.</string>
+    <string name="portal_journal_failed">تعذر تسجيل العملية أو قراءة سجلها بأمان. افحص التخزين المحلي والراوتر قبل المتابعة.</string>
+    <string name="portal_journal_blocked">عملية غير محسومة على %1$s. افحص سجلها قبل إجراء تعديل آخر.</string>
+    <string name="portal_journal_pending">معلقة — قد تكون انقطعت.</string>
+    <string name="portal_journal_uncertain">غير مؤكدة — افحص الراوتر قبل أي تغيير.</string>
+    <string name="portal_journal_verified">تم التحقق وقت تنفيذ العملية.</string>
+    <string name="portal_journal_refused">رُفضت قبل التعديل.</string>
+    <string name="portal_journal_reviewed">رُوجعت يدوياً؛ لا يعني ذلك نجاح العملية.</string>
+    <string name="portal_journal_review">تأكيد المراجعة المستقلة</string>
+    <string name="portal_journal_review_warning">أكد أنك فحصت %1$s والنسخ الاحتياطية ذات الصلة بصورة مستقلة. هذا يرفع المنع المحلي فقط ولا يعدل الراوتر أو يثبت النجاح. لا تؤكد عند الشك.</string>
+    <string name="portal_journal_replace">استبدال المحتوى</string>
+    <string name="portal_journal_restore">استعادة النسخة</string>
+    <string name="portal_journal_remove">حذف الملف</string>
 </resources>

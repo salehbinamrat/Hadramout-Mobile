@@ -13,7 +13,7 @@ import kotlinx.coroutines.sync.withLock
 
 internal enum class RouterWrite { SAVED, DUPLICATE_OR_INVALID, MISSING, VAULT_ERROR, STORAGE_ERROR, REMOVED }
 
-internal class RouterRepository(private val dao: RouterDao, private val vault: CredentialVault, private val portalBackups: EncryptedPortalBackups, private val client: SecureRouterClient = SecureRouterClient()) {
+internal class RouterRepository(private val dao: RouterDao, private val vault: CredentialVault, private val portalBackups: EncryptedPortalBackups, private val journal:PortalMutationJournal, private val client: SecureRouterClient = SecureRouterClient()) {
     private val mutex = Mutex()
 
     fun observe(network: String) = dao.observe(network).map { rows -> rows.map { it.record() } }
@@ -141,6 +141,23 @@ internal class RouterRepository(private val dao: RouterDao, private val vault: C
         try {
             if (dao.find(record.networkId.toString(),record.id.toString())?.record()!=record) return@withLock AuxiliaryOutcome.Stale
             val scoped=portalBackups.scoped(record.endpoint())
+            if(action is AuxiliaryAction.InspectJournal || action is AuxiliaryAction.ReviewJournal) {
+                val path=when(action) {
+                    is AuxiliaryAction.InspectJournal -> action.path
+                    is AuxiliaryAction.ReviewJournal -> action.path
+                    else -> error("invalid journal action")
+                }
+                if(!PortalMutationJournal.pathValid(path)) return@withLock AuxiliaryOutcome.Invalid
+                val key=PortalMutationJournal.key(record.endpoint(),path)
+                return@withLock kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    if(action is AuxiliaryAction.ReviewJournal && !journal.review(key,action.id)) return@withContext AuxiliaryOutcome.JournalFailed
+                    when(val read=journal.inspect(key)) {
+                        JournalRead.Missing -> AuxiliaryOutcome.JournalStatus(path,null)
+                        JournalRead.Failed -> AuxiliaryOutcome.JournalFailed
+                        is JournalRead.Present -> AuxiliaryOutcome.JournalStatus(path,read.entry)
+                    }
+                }
+            }
             if(action is AuxiliaryAction.FindBackups) return@withLock kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PortalRecovery.find(scoped,action.path) }
             if(action is AuxiliaryAction.ListBackups) return@withLock if(AuxiliaryValidation.file(action.row)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AuxiliaryOutcome.Backups(scoped.list(action.row.title)) } else AuxiliaryOutcome.Invalid
             val credentials=(vault.load(record.endpoint()) as? VaultRead.Found)?.credentials ?: return@withLock AuxiliaryOutcome.Unavailable
@@ -158,10 +175,29 @@ internal class RouterRepository(private val dao: RouterDao, private val vault: C
                 if(result is AuxiliaryOutcome.Downloaded && current()!=action.row) return@withLock AuxiliaryOutcome.Stale
                 return@withLock result
             }
-            when(val result=client.auxiliary(record.endpoint(),credentials,action,scoped)) {
+            val mutation=action.portalMutation()
+            if(mutation==null) {
+                return@withLock when(val result=client.auxiliary(record.endpoint(),credentials,action,scoped)) {
+                    is ConnectionResult.Auxiliary -> result.result
+                    else -> AuxiliaryOutcome.Unknown
+                }
+            }
+            val (path,operation)=mutation
+            if(!PortalMutationJournal.pathValid(path)) return@withLock AuxiliaryOutcome.Invalid
+            val key=PortalMutationJournal.key(record.endpoint(),path)
+            val started=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){journal.begin(key,operation)}
+            val entry=when(started) {
+                JournalStart.Failed -> return@withLock AuxiliaryOutcome.JournalFailed
+                is JournalStart.Blocked -> return@withLock AuxiliaryOutcome.JournalBlocked(path,started.entry)
+                is JournalStart.Ready -> started.entry
+            }
+            // Cancellation or unexpected exception leaves durable Pending, never replay.
+            val outcome=when(val result=client.auxiliary(record.endpoint(),credentials,action,scoped)) {
                 is ConnectionResult.Auxiliary -> result.result
                 else -> AuxiliaryOutcome.Unknown
             }
+            val saved=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){journal.finish(key,entry,outcome)}
+            if(saved) outcome else AuxiliaryOutcome.JournalFailed
         } catch(cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch(_: Exception) { AuxiliaryOutcome.Unknown }
     }
