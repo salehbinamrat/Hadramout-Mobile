@@ -213,4 +213,92 @@ class AuthenticatedSftpLabTest {
             assertEquals(PortalMutationState.Uncertain,entry.state)
         } finally {session.disconnect();assertTrue(dir.deleteRecursively())}
     }
+
+    private fun absentAbsolute(session:com.jcraft.jsch.Session,path:String):Boolean {
+        val channel=session.openChannel("sftp") as com.jcraft.jsch.ChannelSftp
+        try {
+            channel.connect(5000)
+            var parent=""
+            for(segment in path.split('/').dropLast(1)) {
+                parent+="/$segment"
+                val attr=channel.lstat(parent)
+                if(!attr.isDir || attr.isLink)return false
+            }
+            return try {
+                channel.lstat("/$path")
+                false
+            } catch(e:com.jcraft.jsch.SftpException) {
+                e.id==com.jcraft.jsch.ChannelSftp.SSH_FX_NO_SUCH_FILE
+            }
+        } catch(_:com.jcraft.jsch.SftpException){return false}
+        finally{channel.disconnect()}
+    }
+    private fun absoluteCreate(session:com.jcraft.jsch.Session,path:String,bytes:ByteArray):AuxiliaryOutcome {
+        val channel=session.openChannel("subsystem") as ChannelSubsystem
+        try {
+            channel.setSubsystem("sftp");channel.setWantReply(true)
+            val input=channel.inputStream;val output=channel.outputStream
+            channel.connect(5000)
+            return if(ExclusiveSftpPrototype.createVerifiedAbsolute(input,output,path,bytes)==ExclusiveSftpPrototype.Result.Verified)
+                AuxiliaryOutcome.Verified else AuxiliaryOutcome.Unknown
+        } finally {channel.disconnect()}
+    }
+    @Test(timeout=30000) fun scopedCreateUsesAbsolutePathAndIndependentPinnedReadback()=kotlinx.coroutines.runBlocking {
+        val lab=lab()
+        val dir=java.nio.file.Files.createTempDirectory("hadramout-scoped-").toFile()
+        val file=File(dir,"hadramout-logo.png")
+        val path=file.absolutePath.removePrefix("/")
+        val parent=path.substringBeforeLast('/')
+        val original=ByteArray(65539){it.toByte()}
+        val payload=PreparedPortalBinary.from(original)!!
+        val endpoint=RouterEndpoint(UUID.randomUUID(),UUID.randomUUID(),"127.0.0.1",8729)
+        val journal=PortalMutationJournal(LabJournalStore())
+        val session=connect(lab,lab.pin)
+        var writes=0
+        try {
+            suspend fun attempt()=ScopedSftpCreateLab.create(endpoint,path,payload,journal,read={command ->
+                when(command) {
+                    ReadCommand.SYSTEM -> listOf(mapOf("version" to "7.26"))
+                    ReadCommand.PORTAL_PROFILES -> listOf(mapOf("html-directory" to parent))
+                    ReadCommand.PORTAL_FILES -> listOf(mapOf(".id" to "*1","name" to parent,"type" to "directory"))+
+                        if(file.exists())listOf(mapOf(".id" to "*2","name" to path,"type" to "png file","size" to file.length().toString())) else emptyList()
+                    else -> error("unexpected command")
+                }
+            },absentOnSsh={absentAbsolute(session,path)},write={data->writes++;absoluteCreate(session,path,data)},
+                download={row->PinnedSftpClient.readAuthenticated(session,row)})
+            assertEquals(AuxiliaryOutcome.Verified,attempt())
+            assertArrayEquals(original,file.readBytes())
+            val key=PortalMutationJournal.key(endpoint,path)
+            val verified=journal.inspect(key)
+            assertEquals(PortalMutationState.Verified,(verified as JournalRead.Present).entry.state)
+            assertEquals(AuxiliaryOutcome.Stale,attempt())
+            assertEquals(1,writes)
+            assertEquals(verified,journal.inspect(key))
+            assertArrayEquals(original,file.readBytes())
+        } finally {session.disconnect();assertTrue(dir.deleteRecursively())}
+    }
+    @Test(timeout=30000) fun sshParentSymlinkBlocksScopedCreateEvenWithFavorableApiFixture()=kotlinx.coroutines.runBlocking {
+        val lab=lab()
+        val dir=java.nio.file.Files.createTempDirectory("hadramout-scope-link-").toFile()
+        val actual=File(dir,"actual");assertTrue(actual.mkdir())
+        val link=File(dir,"linked")
+        java.nio.file.Files.createSymbolicLink(link.toPath(),actual.toPath())
+        val path=File(link,"hadramout-logo.png").absolutePath.removePrefix("/")
+        val parent=path.substringBeforeLast('/')
+        val endpoint=RouterEndpoint(UUID.randomUUID(),UUID.randomUUID(),"127.0.0.1",8729)
+        val journal=PortalMutationJournal(LabJournalStore())
+        val session=connect(lab,lab.pin)
+        try {
+            val result=ScopedSftpCreateLab.create(endpoint,path,PreparedPortalBinary.from(byteArrayOf(1))!!,journal,read={command ->
+                when(command) {
+                    ReadCommand.SYSTEM -> listOf(mapOf("version" to "7.26"))
+                    ReadCommand.PORTAL_PROFILES -> listOf(mapOf("html-directory" to parent))
+                    ReadCommand.PORTAL_FILES -> listOf(mapOf(".id" to "*1","name" to parent,"type" to "directory"))
+                    else -> error("unexpected read")
+                }
+            },absentOnSsh={absentAbsolute(session,path)},write={error("must not write")},download={error("must not read")})
+            assertEquals(AuxiliaryOutcome.Stale,result)
+            assertFalse(File(actual,"hadramout-logo.png").exists())
+        } finally {session.disconnect();java.nio.file.Files.deleteIfExists(link.toPath());assertTrue(dir.deleteRecursively())}
+    }
 }

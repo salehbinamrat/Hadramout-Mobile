@@ -22,13 +22,18 @@ internal object ExclusiveSftpPrototype {
     fun eligible(path: String, size: Int): Boolean = PortalBinaryPolicy.eligible(path,size)
 
     fun create(input: InputStream,output: OutputStream,path: String,bytes: ByteArray): Result =
-        transfer(input,output,path,bytes,false)
+        transfer(input,output,path,bytes,false,false)
 
     fun createVerified(input: InputStream,output: OutputStream,path: String,bytes: ByteArray): Result =
-        transfer(input,output,path,bytes,true)
+        transfer(input,output,path,bytes,true,false)
 
-    private fun transfer(input: InputStream,output: OutputStream,path: String,bytes: ByteArray,verify: Boolean): Result {
+    // Test the same absolute root mapping used by the production read transport.
+    fun createVerifiedAbsolute(input:InputStream,output:OutputStream,path:String,bytes:ByteArray):Result =
+        transfer(input,output,path,bytes,true,true)
+
+    private fun transfer(input: InputStream,output: OutputStream,path: String,bytes: ByteArray,verify: Boolean,absolute:Boolean): Result {
         if(!eligible(path,bytes.size)) return Result.Invalid
+        val wirePath=if(absolute) "/$path" else path
         val data=bytes.copyOf()
         val reader=DataInputStream(input)
         val writer=DataOutputStream(output)
@@ -76,7 +81,7 @@ internal object ExclusiveSftpPrototype {
                 version.blob(MAX_PACKET);version.blob(MAX_PACKET)
             }
             opening=true
-            val open=request(3){blob(path.toByteArray(Charsets.UTF_8));writeInt(OPEN_EXCLUSIVE);writeInt(0)}
+            val open=request(3){blob(wirePath.toByteArray(Charsets.UTF_8));writeInt(OPEN_EXCLUSIVE);writeInt(0)}
             if(open.first==101) return if(status(open)!=0) Result.Refused else Result.Unknown
             if(open.first!=102) return Result.Unknown
             val handle=open.second.blob(256)
@@ -91,7 +96,7 @@ internal object ExclusiveSftpPrototype {
             if(status(request(4){blob(handle)})!=0) return Result.Unknown
             if(!verify) return Result.Acknowledged
             // Reopen READ only. Never create, truncate or repair on verification failure.
-            val reopened=request(3){blob(path.toByteArray(Charsets.UTF_8));writeInt(1);writeInt(0)}
+            val reopened=request(3){blob(wirePath.toByteArray(Charsets.UTF_8));writeInt(1);writeInt(0)}
             if(reopened.first!=102) return Result.Unknown
             val readHandle=reopened.second.blob(256)
             if(readHandle.isEmpty() || reopened.second.available()!=0) return Result.Unknown
