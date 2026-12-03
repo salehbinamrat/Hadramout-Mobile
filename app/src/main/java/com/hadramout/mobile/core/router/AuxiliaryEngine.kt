@@ -15,6 +15,11 @@ internal sealed interface AuxiliaryAction {
     data class Backup(val row: CatalogRow): AuxiliaryAction
     data class ListBackups(val row: CatalogRow): AuxiliaryAction
     data class Preview(val row: CatalogRow): AuxiliaryAction
+    class CreateFile(val path: String, val text: String): AuxiliaryAction {
+        override fun toString() = "CreateFile([REDACTED])"
+    }
+    data class RecreateFile(val path: String, val backupId: String): AuxiliaryAction
+    data class RemoveFile(val row: CatalogRow, val expectedDigest: String): AuxiliaryAction
     class Replace(val row: CatalogRow, val text: String, val expectedDigest: String): AuxiliaryAction {
         override fun toString() = "Replace([REDACTED])"
     }
@@ -30,6 +35,7 @@ internal sealed interface AuxiliaryOutcome {
     data class BackedUp(val id: String): AuxiliaryOutcome
     data class Backups(val ids: List<String>): AuxiliaryOutcome
     data class FileVerified(val backupId: String): AuxiliaryOutcome
+    data class RemovedFile(val backupId: String): AuxiliaryOutcome
     class Previewed(val row: CatalogRow, val text: String, val digest: String, val backupIds: List<String>, val maxBytes: Int): AuxiliaryOutcome {
         override fun toString() = "Previewed([REDACTED])"
     }
@@ -79,6 +85,11 @@ internal object AuxiliaryValidation {
     fun file(row: CatalogRow): Boolean = HotspotValidation.id(row.id) &&
         row.title.substringAfterLast('.').lowercase() in setOf("html","htm","css","js","json","txt") &&
         PortalPath.directory(row.title) == row.title
+    // Restrict lifecycle operations to auxiliary text assets; no directory or
+    // standard login/logout/status/error file can be created or removed.
+    fun customPath(path: String): Boolean = PortalPath.directory(path) == path &&
+        Regex("hadramout-[a-z0-9][a-z0-9_-]{0,63}\\.(?:txt|css|json|html|htm|js)").matches(path.substringAfterLast('/')) &&
+        path.contains('/')
     fun digest(value: String): String = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it.toInt() and 255) }
     fun validDigest(value: String) = Regex("[0-9a-f]{64}").matches(value)
@@ -105,6 +116,9 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
             is AuxiliaryAction.Backup -> portal(action.row, null, null, false, null, fileLimit)
             is AuxiliaryAction.ListBackups -> if (AuxiliaryValidation.file(action.row)) AuxiliaryOutcome.Backups(backups.list(action.row.title)) else AuxiliaryOutcome.Invalid
             is AuxiliaryAction.Preview -> preview(action.row, fileLimit)
+            is AuxiliaryAction.CreateFile -> createFile(action.path,action.text,null,fileLimit)
+            is AuxiliaryAction.RecreateFile -> createFile(action.path,null,action.backupId,fileLimit)
+            is AuxiliaryAction.RemoveFile -> removeFile(action.row,action.expectedDigest,fileLimit)
             is AuxiliaryAction.Replace -> portal(action.row, action.text, null, true, action.expectedDigest, fileLimit)
             is AuxiliaryAction.Restore -> portal(action.row, null, action.backupId, true, action.expectedDigest, fileLimit)
         }
@@ -258,6 +272,46 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
         if (!AuxiliaryValidation.text(text,maxBytes) || text.toByteArray(Charsets.UTF_8).size != size) return null
         return FileState(text,size)
     }
+    private fun customDirectory(path: String): Boolean {
+        val dirs = read(ReadCommand.PORTAL_PROFILES)?.flatMap { listOfNotNull(it["html-directory"],it["html-directory-override"]) }
+            ?.mapNotNull(PortalPath::directory)?.toSet() ?: return false
+        // Only direct children of a directory explicitly reported by a Hotspot profile.
+        return path.substringBeforeLast('/') in dirs
+    }
+
+    private fun createFile(path: String, text: String?, backupId: String?, limit: Int): AuxiliaryOutcome {
+        if (limit != PortalText.MODERN_LIMIT || !AuxiliaryValidation.customPath(path) ||
+            backupId?.let { !AuxiliaryValidation.backupId(it) } == true) return AuxiliaryOutcome.Invalid
+        val desired = if (backupId != null) backups.load(path,backupId) ?: return AuxiliaryOutcome.BackupFailed else text
+        if (desired == null || !AuxiliaryValidation.text(desired,limit)) return AuxiliaryOutcome.Invalid
+        if (!customDirectory(path)) return AuxiliaryOutcome.Unavailable
+        val before = read(ReadCommand.PORTAL_FILES) ?: return AuxiliaryOutcome.Unavailable
+        // Refuse existing names, including case variants, and nested paths under target.
+        if (before.any { r -> val name=r["name"] ?: return AuxiliaryOutcome.Unavailable
+            name.equals(path,true) || name.startsWith("$path/",true) }) return AuxiliaryOutcome.Stale
+        if (!write(listOf("/file/add","=name=$path","=type=file","=contents=$desired"))) return AuxiliaryOutcome.Unknown
+        val after = read(ReadCommand.PORTAL_FILES) ?: return AuxiliaryOutcome.Unknown
+        val created = after.singleOrNull { it["name"]==path } ?: return AuxiliaryOutcome.Unknown
+        val id = created[".id"]?.takeIf(HotspotValidation::id) ?: return AuxiliaryOutcome.Unknown
+        if (before.any { it[".id"]==id }) return AuxiliaryOutcome.Unknown
+        val actual = file(CatalogRow(id,path,emptyMap()),limit) ?: return AuxiliaryOutcome.Unknown
+        return if (actual.contents==desired) AuxiliaryOutcome.Verified else AuxiliaryOutcome.Unknown
+    }
+
+    private fun removeFile(row: CatalogRow, expectedDigest: String, limit: Int): AuxiliaryOutcome {
+        if (limit != PortalText.MODERN_LIMIT || !AuxiliaryValidation.customPath(row.title) ||
+            !AuxiliaryValidation.file(row) || !AuxiliaryValidation.validDigest(expectedDigest)) return AuxiliaryOutcome.Invalid
+        if (!customDirectory(row.title)) return AuxiliaryOutcome.Unavailable
+        val before = file(row,limit) ?: return AuxiliaryOutcome.Unavailable
+        if (AuxiliaryValidation.digest(before.contents)!=expectedDigest) return AuxiliaryOutcome.Stale
+        val backup = backups.save(row.title,before.contents) ?: return AuxiliaryOutcome.BackupFailed
+        if (!customDirectory(row.title) || file(row,limit)!=before) return AuxiliaryOutcome.Stale
+        if (!write(listOf("/file/remove","=.id=${row.id}"))) return AuxiliaryOutcome.Unknown
+        val after = read(ReadCommand.PORTAL_FILES) ?: return AuxiliaryOutcome.Unknown
+        return if (after.all { it["name"]!=null && it[".id"]!=row.id && !it["name"].equals(row.title,true) })
+            AuxiliaryOutcome.RemovedFile(backup) else AuxiliaryOutcome.Unknown
+    }
+
     private fun preview(row: CatalogRow, maxBytes: Int): AuxiliaryOutcome {
         if (!AuxiliaryValidation.file(row)) return AuxiliaryOutcome.Invalid
         val current = file(row,maxBytes) ?: return AuxiliaryOutcome.Unavailable

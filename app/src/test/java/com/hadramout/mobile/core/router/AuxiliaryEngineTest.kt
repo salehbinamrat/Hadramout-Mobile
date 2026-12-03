@@ -244,4 +244,57 @@ class AuxiliaryEngineTest {
         assertEquals(AuxiliaryOutcome.Unavailable,preview.run(AuxiliaryAction.Preview(file)))
         assertTrue(reads.all{it.first().endsWith("/print")})
     }
+
+    private val modernVersion get()=ReadResult.Success(listOf(mapOf("version" to "7.26 (stable)")))
+    private val customFile get()=CatalogRow("*4","flash/hotspot/hadramout-extra.txt",mapOf("size" to "3"))
+    private fun customMeta(s:String)=ok(mapOf(".id" to "*4","name" to customFile.title,"size" to s.toByteArray().size.toString()))
+    private fun customData(s:String)=ok(mapOf(".id" to "*4","name" to customFile.title,"size" to s.toByteArray().size.toString(),"contents" to s))
+    @Test fun createsOnlyNewScopedAuxiliaryFileAndReadsBack() {
+        val (e,c)=fixture(Store(),modernVersion,dirs,ok(),ok(),customMeta("new"),dirs,customMeta("new"),customData("new"))
+        assertEquals(AuxiliaryOutcome.Verified,e.run(AuxiliaryAction.CreateFile(customFile.title,"new")))
+        assertEquals(listOf("/file/add","=name=${customFile.title}","=type=file","=contents=new"),c[3])
+    }
+    @Test fun createRefusesExistingNameAndUnsafeOrLegacyPath() {
+        val (e,c)=fixture(Store(),modernVersion,dirs,customMeta("old"))
+        assertEquals(AuxiliaryOutcome.Stale,e.run(AuxiliaryAction.CreateFile(customFile.title,"new")))
+        assertTrue(c.all{it.first().endsWith("/print")})
+        for(path in listOf("flash/hotspot/login.html","flash/hotspot/../hadramout-a.txt","flash/hotspot/hadramout-a.npk")){
+            val (blocked,reads)=fixture(Store(),modernVersion)
+            assertEquals(AuxiliaryOutcome.Invalid,blocked.run(AuxiliaryAction.CreateFile(path,"new")))
+            assertEquals(1,reads.size)
+        }
+        val (legacy,reads)=fixture(Store(),version)
+        assertEquals(AuxiliaryOutcome.Invalid,legacy.run(AuxiliaryAction.CreateFile(customFile.title,"new")))
+        assertEquals(1,reads.size)
+    }
+    @Test fun deletionRequiresBackupAndPreviewAndConfirmsAbsence() {
+        val store=Store()
+        val (e,c)=fixture(store,modernVersion,dirs,dirs,customMeta("old"),customData("old"),dirs,dirs,customMeta("old"),customData("old"),ok(),ok())
+        val result=e.run(AuxiliaryAction.RemoveFile(customFile,AuxiliaryValidation.digest("old"))) as AuxiliaryOutcome.RemovedFile
+        assertEquals("old",store.data[result.backupId])
+        assertEquals(1,c.count{it.first()=="/file/remove"})
+    }
+    @Test fun backupFailureAndStaleDeleteNeverRemove() {
+        val (e,c)=fixture(Store(true),modernVersion,dirs,dirs,customMeta("old"),customData("old"))
+        assertEquals(AuxiliaryOutcome.BackupFailed,e.run(AuxiliaryAction.RemoveFile(customFile,AuxiliaryValidation.digest("old"))))
+        assertTrue(c.all{it.first().endsWith("/print")})
+        val (stale,reads)=fixture(Store(),modernVersion,dirs,dirs,customMeta("new"),customData("new"))
+        assertEquals(AuxiliaryOutcome.Stale,stale.run(AuxiliaryAction.RemoveFile(customFile,AuxiliaryValidation.digest("old"))))
+        assertTrue(reads.all{it.first().endsWith("/print")})
+    }
+    @Test fun recreateUsesSavedTextAndNeverOverwritesExistingFile() {
+        val store=Store();val id=store.save(customFile.title,"old")!!
+        val (e,c)=fixture(store,modernVersion,dirs,ok(),ok(),customMeta("old"),dirs,customMeta("old"),customData("old"))
+        assertEquals(AuxiliaryOutcome.Verified,e.run(AuxiliaryAction.RecreateFile(customFile.title,id)))
+        assertTrue(c[3].contains("=contents=old"))
+        val (exists,reads)=fixture(store,modernVersion,dirs,customMeta("new"))
+        assertEquals(AuxiliaryOutcome.Stale,exists.run(AuxiliaryAction.RecreateFile(customFile.title,id)))
+        assertTrue(reads.all{it.first().endsWith("/print")})
+    }
+    @Test fun ambiguousCreateDoesNotRetryOrRemove() {
+        val (e,c)=fixture(Store(),modernVersion,dirs,ok(),ReadResult.Failure(ReadFailure.TIMEOUT))
+        assertEquals(AuxiliaryOutcome.Unknown,e.run(AuxiliaryAction.CreateFile(customFile.title,"new")))
+        assertEquals(1,c.count{it.first()=="/file/add"})
+        assertFalse(c.any{it.first()=="/file/remove"})
+    }
 }

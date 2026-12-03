@@ -179,4 +179,12 @@
     <string name="aux_text_limit">UTF-8: %1$d / %2$d bytes</string>
     <string name="aux_import_text">Choose local text file</string>
     <string name="aux_import_error">Could not read a valid UTF-8 text file within the size limit. Current draft was preserved.</string>
+    <string name="portal_create">Create auxiliary text file</string>
+    <string name="portal_recreate">Recreate deleted file from backup</string>
+    <string name="portal_create_on">File operation on %1$s</string>
+    <string name="portal_path">Full relative path, e.g. flash/hotspot/hadramout-extra.txt</string>
+    <string name="portal_create_warning">Only a new hadramout-prefixed text file in a configured portal directory. Existing files are never intentionally overwritten. Check references and test on a test router first.</string>
+    <string name="portal_remove">Delete auxiliary file</string>
+    <string name="portal_remove_warning">Delete this auxiliary text file after verified encrypted backup. Check that no page references it. Standard page names are blocked. Save the returned backup ID for recreation.</string>
+    <string name="portal_removed">Deleted and verified. Backup ID: %1$s</string>
 </resources>

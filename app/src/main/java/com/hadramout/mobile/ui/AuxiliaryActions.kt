@@ -34,6 +34,7 @@ internal fun AuxiliaryStatus(outcome: AuxiliaryOutcome?) {
             Text(stringResource(R.string.aux_backup_count,outcome.ids.size))
             SelectionContainer { Text(outcome.ids.joinToString("\n")) }
         }
+        is AuxiliaryOutcome.RemovedFile -> SelectionContainer { Text(stringResource(R.string.portal_removed,outcome.backupId)) }
         is AuxiliaryOutcome.Previewed -> Text(stringResource(R.string.aux_preview_ready))
         null -> Unit
     }
@@ -85,12 +86,14 @@ internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: C
                 Text(stringResource(R.string.aux_preview_size,current.text.toByteArray(Charsets.UTF_8).size))
                 TextButton(onClick={text=current.text;mode=3},enabled=!busy){Text(stringResource(R.string.aux_replace))}
                 TextButton(onClick={backupId="";mode=4},enabled=!busy&&current.backupIds.isNotEmpty()){Text(stringResource(R.string.aux_restore))}
+                if(current.maxBytes==PortalText.MODERN_LIMIT && AuxiliaryValidation.customPath(row.title))
+                    TextButton(onClick={mode=7},enabled=!busy){Text(stringResource(R.string.portal_remove))}
             }
         }
         else -> Unit
     }
     if(mode==0) return
-    val valid=when(mode) {1->true;2->AuxiliaryValidation.type(type)&&type!=row.fields["type"];3->current!=null&&AuxiliaryValidation.text(text,current.maxBytes)&&text!=current.text&&!importing;4->current!=null&&backupId in current.backupIds;5->AuxiliaryValidation.binding(row);6->AuxiliaryValidation.binding(row)&&AuxiliaryValidation.disabled(row.fields["disabled"])==true;else->false}
+    val valid=when(mode) {1->true;2->AuxiliaryValidation.type(type)&&type!=row.fields["type"];3->current!=null&&AuxiliaryValidation.text(text,current.maxBytes)&&text!=current.text&&!importing;4->current!=null&&backupId in current.backupIds;5->AuxiliaryValidation.binding(row);6->AuxiliaryValidation.binding(row)&&AuxiliaryValidation.disabled(row.fields["disabled"])==true;7->current!=null&&current.maxBytes==PortalText.MODERN_LIMIT&&AuxiliaryValidation.customPath(row.title);else->false}
     fun close(){if(!importing){mode=0;text="";backupId="";importFailed=false}}
     AlertDialog(onDismissRequest={close()},title={Text(stringResource(R.string.aux_confirm,router.label,row.title))},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -113,6 +116,7 @@ internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: C
                 }
                 5->Text(stringResource(if(AuxiliaryValidation.disabled(row.fields["disabled"])==true) R.string.bind_enable_warning else R.string.bind_disable_warning))
                 6->Text(stringResource(R.string.bind_remove_warning))
+                7->Text(stringResource(R.string.portal_remove_warning))
                 4->{
                     Text(stringResource(R.string.aux_restore_warning))
                     current?.backupIds?.forEach { id ->
@@ -122,7 +126,7 @@ internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: C
             }
         }},
         confirmButton={TextButton(enabled=valid&&!busy,onClick={
-            when(mode){1->apply(AuxiliaryAction.RemoveCookie(row));2->apply(AuxiliaryAction.SetBindingType(row,type));3->current?.let { apply(AuxiliaryAction.Replace(row,text,it.digest)) };4->current?.let { apply(AuxiliaryAction.Restore(row,backupId,it.digest)) };5->apply(AuxiliaryAction.SetBindingEnabled(row,AuxiliaryValidation.disabled(row.fields["disabled"])==true));6->apply(AuxiliaryAction.RemoveBinding(row))}
+            when(mode){1->apply(AuxiliaryAction.RemoveCookie(row));2->apply(AuxiliaryAction.SetBindingType(row,type));3->current?.let { apply(AuxiliaryAction.Replace(row,text,it.digest)) };4->current?.let { apply(AuxiliaryAction.Restore(row,backupId,it.digest)) };5->apply(AuxiliaryAction.SetBindingEnabled(row,AuxiliaryValidation.disabled(row.fields["disabled"])==true));6->apply(AuxiliaryAction.RemoveBinding(row));7->current?.let { apply(AuxiliaryAction.RemoveFile(row,it.digest)) }}
             close()
         }){Text(stringResource(R.string.hs_apply))}},
         dismissButton={TextButton(enabled=!importing,onClick={close()}){Text(stringResource(R.string.cancel_action))}})
