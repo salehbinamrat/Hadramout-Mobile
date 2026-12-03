@@ -179,4 +179,12 @@
     <string name="aux_text_limit">UTF-8: %1$d / %2$d بايت</string>
     <string name="aux_import_text">اختيار ملف نصي من الهاتف</string>
     <string name="aux_import_error">تعذرت قراءة ملف نصي صالح بترميز UTF-8 ضمن الحد المسموح. تم الاحتفاظ بالمسودة الحالية.</string>
+    <string name="portal_create">إنشاء ملف نصي إضافي</string>
+    <string name="portal_recreate">إعادة إنشاء ملف محذوف من نسخة</string>
+    <string name="portal_create_on">عملية ملف على %1$s</string>
+    <string name="portal_path">المسار النسبي الكامل مثل flash/hotspot/hadramout-extra.txt</string>
+    <string name="portal_create_warning">ملف نصي جديد يبدأ بـ hadramout- داخل مجلد دخول معتمد فقط. لا يستبدل ملف موجود عمداً. تحقق من المراجع واختبر على راوتر تجريبي أولاً.</string>
+    <string name="portal_remove">حذف الملف الإضافي</string>
+    <string name="portal_remove_warning">حذف هذا الملف الإضافي بعد نسخة مشفرة متحققة. تأكد من عدم وجود صفحة تعتمد عليه. أسماء الصفحات الأساسية محظورة. احتفظ بمعرف النسخة لإعادة الإنشاء.</string>
+    <string name="portal_removed">تم الحذف والتحقق. معرف النسخة الاحتياطية: %1$s</string>
 </resources>
