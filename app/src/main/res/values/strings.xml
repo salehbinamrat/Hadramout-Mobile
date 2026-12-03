@@ -222,4 +222,6 @@
     <string name="portal_journal_restore">Restore backup</string>
     <string name="portal_journal_remove">Remove file</string>
     <string name="portal_journal_binary_create">Exclusive binary creation</string>
+    <string name="portal_journal_expected_size">Expected file size: %1$d bytes</string>
+    <string name="portal_journal_legacy_intent">Legacy record: expected file size and digest were not recorded.</string>
 </resources>

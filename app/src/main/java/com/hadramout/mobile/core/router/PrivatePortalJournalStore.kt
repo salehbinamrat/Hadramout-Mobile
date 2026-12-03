@@ -32,16 +32,26 @@ internal class PrivatePortalJournalStore(context:Context):PortalJournalStore {
                 String(data,0,used,Charsets.UTF_8)
             }
             val parts=text.split('|')
-            if(parts.size!=5 || parts[0]!="1" || !AuxiliaryValidation.backupId(parts[1])) return JournalRead.Failed
+            if(parts.size !in setOf(5,7) || !AuxiliaryValidation.backupId(parts[1])) return JournalRead.Failed
+            val operation=PortalOperation.valueOf(parts[2])
+            val intent=when(parts[0]) {
+                "1" -> { if(parts.size!=5) return JournalRead.Failed; null }
+                "2" -> {
+                    if(parts.size!=7 || operation!=PortalOperation.BinaryCreate) return JournalRead.Failed
+                    PortalBinaryIntent(parts[5].toIntOrNull() ?: return JournalRead.Failed,parts[6]).takeIf{it.valid()} ?: return JournalRead.Failed
+                }
+                else -> return JournalRead.Failed
+            }
             val started=parts[4].toLongOrNull()?.takeIf{it>0} ?: return JournalRead.Failed
-            JournalRead.Present(PortalMutationEntry(parts[1],PortalOperation.valueOf(parts[2]),PortalMutationState.valueOf(parts[3]),started))
+            JournalRead.Present(PortalMutationEntry(parts[1],operation,PortalMutationState.valueOf(parts[3]),started,intent))
         } catch(_:FileNotFoundException) {
             // A missing record is safe only when neither the base nor recovery files exist.
             if(file.exists() || File(root,"$key.bak").exists() || File(root,"$key.new").exists() || root.list()==null) JournalRead.Failed else JournalRead.Missing
         } catch(_:Exception) { JournalRead.Failed }
     }
     override fun write(key:String,entry:PortalMutationEntry):Boolean {
-        if(!valid(key) || !AuxiliaryValidation.backupId(entry.id) || entry.startedAt<=0) return false
+        if(!valid(key) || !AuxiliaryValidation.backupId(entry.id) || entry.startedAt<=0 ||
+            (entry.intent!=null && (entry.operation!=PortalOperation.BinaryCreate || !entry.intent.valid()))) return false
         return try {
             if(!root.isDirectory && !root.mkdirs()) return false
             val file=File(root,key)
@@ -50,7 +60,9 @@ internal class PrivatePortalJournalStore(context:Context):PortalJournalStore {
             val atomic=AtomicFile(file)
             val output=atomic.startWrite()
             try {
-                output.write("1|${entry.id}|${entry.operation.name}|${entry.state.name}|${entry.startedAt}".toByteArray(Charsets.UTF_8))
+                val suffix=entry.intent?.let{"|${it.size}|${it.digest}"}.orEmpty()
+                val version=if(entry.intent==null) 1 else 2
+                output.write("$version|${entry.id}|${entry.operation.name}|${entry.state.name}|${entry.startedAt}$suffix".toByteArray(Charsets.UTF_8))
                 output.fd.sync()
                 atomic.finishWrite(output)
             } catch(e:Exception) { atomic.failWrite(output);throw e }

@@ -84,7 +84,7 @@ class PortalMutationJournalTest {
         val endpoint=endpoint()
         val key=PortalMutationJournal.key(endpoint,binary)
         var calls=0
-        assertEquals(AuxiliaryOutcome.Unknown,journal.guarded(endpoint,binary,PortalOperation.BinaryCreate){
+        assertEquals(AuxiliaryOutcome.Unknown,journal.guarded(endpoint,binary,PortalOperation.BinaryCreate,PortalBinaryIntent.from(byteArrayOf(1,2,3))){
             calls++
             val entry=(journal.inspect(key) as JournalRead.Present).entry
             assertEquals(PortalMutationState.Pending,entry.state)
@@ -92,7 +92,7 @@ class PortalMutationJournalTest {
             AuxiliaryOutcome.Unknown
         })
         val restarted=PortalMutationJournal(store)
-        assertTrue(restarted.guarded(endpoint,binary,PortalOperation.BinaryCreate){calls++;AuxiliaryOutcome.Verified} is AuxiliaryOutcome.JournalBlocked)
+        assertTrue(restarted.guarded(endpoint,binary,PortalOperation.BinaryCreate,PortalBinaryIntent.from(byteArrayOf(1,2,3))){calls++;AuxiliaryOutcome.Verified} is AuxiliaryOutcome.JournalBlocked)
         assertEquals(1,calls)
     }
     @Test fun sharedGuardNeverExecutesIfStorageFailsOrPathIsWrong()=kotlinx.coroutines.runBlocking {
@@ -101,10 +101,10 @@ class PortalMutationJournalTest {
         val endpoint=endpoint()
         var calls=0
         store.writeFails=true
-        assertEquals(AuxiliaryOutcome.JournalFailed,journal.guarded(endpoint,binary,PortalOperation.BinaryCreate){calls++;AuxiliaryOutcome.Verified})
+        assertEquals(AuxiliaryOutcome.JournalFailed,journal.guarded(endpoint,binary,PortalOperation.BinaryCreate,PortalBinaryIntent.from(byteArrayOf(1,2,3))){calls++;AuxiliaryOutcome.Verified})
         store.writeFails=false
         for(path in listOf("flash/hotspot/logo.png","flash/hotspot/hadramout-auto.rsc","flash/hotspot/../hadramout-logo.png","flash/hotspot/hadramout-*.png")){
-            assertEquals(AuxiliaryOutcome.Invalid,journal.guarded(endpoint,path,PortalOperation.BinaryCreate){calls++;AuxiliaryOutcome.Verified})
+            assertEquals(AuxiliaryOutcome.Invalid,journal.guarded(endpoint,path,PortalOperation.BinaryCreate,PortalBinaryIntent.from(byteArrayOf(1,2,3))){calls++;AuxiliaryOutcome.Verified})
         }
         assertEquals(AuxiliaryOutcome.Invalid,journal.guarded(endpoint,binary,PortalOperation.Replace){calls++;AuxiliaryOutcome.Verified})
         assertEquals(0,calls)
@@ -115,13 +115,36 @@ class PortalMutationJournalTest {
         val endpoint=endpoint()
         val key=PortalMutationJournal.key(endpoint,binary)
         try {
-            journal.guarded(endpoint,binary,PortalOperation.BinaryCreate){throw kotlinx.coroutines.CancellationException("fixture")}
+            journal.guarded(endpoint,binary,PortalOperation.BinaryCreate,PortalBinaryIntent.from(byteArrayOf(1,2,3))){throw kotlinx.coroutines.CancellationException("fixture")}
             fail("cancellation swallowed")
         } catch(_:kotlinx.coroutines.CancellationException) { }
         val entry=(journal.inspect(key) as JournalRead.Present).entry
         assertEquals(PortalMutationState.Pending,entry.state)
-        assertTrue(journal.guarded(endpoint,binary,PortalOperation.BinaryCreate){error("must not execute")} is AuxiliaryOutcome.JournalBlocked)
+        assertTrue(journal.guarded(endpoint,binary,PortalOperation.BinaryCreate,PortalBinaryIntent.from(byteArrayOf(1,2,3))){error("must not execute")} is AuxiliaryOutcome.JournalBlocked)
         assertTrue(journal.review(key,entry.id))
-        assertEquals(AuxiliaryOutcome.Verified,journal.guarded(endpoint,binary,PortalOperation.BinaryCreate){AuxiliaryOutcome.Verified})
+        assertEquals(AuxiliaryOutcome.Verified,journal.guarded(endpoint,binary,PortalOperation.BinaryCreate,PortalBinaryIntent.from(byteArrayOf(1,2,3))){AuxiliaryOutcome.Verified})
+    }
+
+    @Test fun binaryIntentRequiredBeforeGuardAndPersistedAcrossUncertainState()=kotlinx.coroutines.runBlocking {
+        val store=Memory()
+        val journal=PortalMutationJournal(store){1L}
+        val endpoint=endpoint()
+        val key=PortalMutationJournal.key(endpoint,binary)
+        val expected=PortalBinaryIntent.from(byteArrayOf(0,-1,4))
+        assertEquals(AuxiliaryOutcome.Invalid,journal.guarded(endpoint,binary,PortalOperation.BinaryCreate){error("no intent")})
+        assertEquals(AuxiliaryOutcome.Invalid,journal.guarded(endpoint,binary,PortalOperation.BinaryCreate,expected.copy(size=0)){error("invalid intent")})
+        assertEquals(AuxiliaryOutcome.Unknown,journal.guarded(endpoint,binary,PortalOperation.BinaryCreate,expected){
+            assertEquals(expected,(journal.inspect(key) as JournalRead.Present).entry.intent)
+            AuxiliaryOutcome.Unknown
+        })
+        val entry=(PortalMutationJournal(store).inspect(key) as JournalRead.Present).entry
+        assertEquals(expected,entry.intent)
+        assertEquals(PortalMutationState.Uncertain,entry.state)
+        assertTrue(journal.review(key,entry.id))
+        assertEquals(expected,(journal.inspect(key) as JournalRead.Present).entry.intent)
+    }
+    @Test fun intentCannotBeUsedForTextMutation()=kotlinx.coroutines.runBlocking {
+        val journal=PortalMutationJournal(Memory())
+        assertEquals(AuxiliaryOutcome.Invalid,journal.guarded(endpoint(),"flash/hotspot/login.html",PortalOperation.Replace,PortalBinaryIntent.from(byteArrayOf(1))){error("must not execute")})
     }
 }

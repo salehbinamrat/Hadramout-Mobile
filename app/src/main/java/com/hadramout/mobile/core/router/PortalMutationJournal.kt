@@ -6,7 +6,7 @@ import kotlinx.coroutines.withContext
 
 internal enum class PortalOperation { Create, Recreate, Replace, Restore, Remove, BinaryCreate }
 internal enum class PortalMutationState { Pending, Uncertain, Verified, Refused, Reviewed }
-internal data class PortalMutationEntry(val id:String,val operation:PortalOperation,val state:PortalMutationState,val startedAt:Long)
+internal data class PortalMutationEntry(val id:String,val operation:PortalOperation,val state:PortalMutationState,val startedAt:Long,val intent:PortalBinaryIntent?=null)
 internal sealed interface JournalRead {
     data object Missing:JournalRead
     data object Failed:JournalRead
@@ -36,13 +36,15 @@ internal class PortalMutationJournal(private val store:PortalJournalStore,privat
         fun blocked(entry:PortalMutationEntry)=entry.state in setOf(PortalMutationState.Pending,PortalMutationState.Uncertain)
     }
     fun inspect(key:String):JournalRead=synchronized(lock){store.read(key)}
-    fun begin(key:String,operation:PortalOperation):JournalStart=synchronized(lock) {
+    fun begin(key:String,operation:PortalOperation,intent:PortalBinaryIntent?=null):JournalStart=synchronized(lock) {
+        if((operation==PortalOperation.BinaryCreate && intent?.valid()!=true) ||
+            (operation!=PortalOperation.BinaryCreate && intent!=null)) return@synchronized JournalStart.Failed
         when(val current=store.read(key)) {
             JournalRead.Failed -> return@synchronized JournalStart.Failed
             is JournalRead.Present -> if(blocked(current.entry)) return@synchronized JournalStart.Blocked(current.entry)
             JournalRead.Missing -> Unit
         }
-        val entry=PortalMutationEntry(UUID.randomUUID().toString(),operation,PortalMutationState.Pending,clock())
+        val entry=PortalMutationEntry(UUID.randomUUID().toString(),operation,PortalMutationState.Pending,clock(),intent)
         if(store.write(key,entry)) JournalStart.Ready(entry) else JournalStart.Failed
     }
     fun finish(key:String,expected:PortalMutationEntry,outcome:AuxiliaryOutcome):Boolean=synchronized(lock) {
@@ -59,13 +61,13 @@ internal class PortalMutationJournal(private val store:PortalJournalStore,privat
      * A manual review cannot clear an actively executing operation.
      */
     suspend fun guarded(endpoint:RouterEndpoint,path:String,operation:PortalOperation,
-                        execute:suspend ()->AuxiliaryOutcome):AuxiliaryOutcome=withContext(Dispatchers.IO) {
-        if(!(if(operation==PortalOperation.BinaryCreate) PortalBinaryPolicy.path(path) else textPath(path)))
+                        intent:PortalBinaryIntent?=null,execute:suspend ()->AuxiliaryOutcome):AuxiliaryOutcome=withContext(Dispatchers.IO) {
+        if(!(if(operation==PortalOperation.BinaryCreate) PortalBinaryPolicy.path(path) && intent?.valid()==true else textPath(path) && intent==null))
             return@withContext AuxiliaryOutcome.Invalid
         val key=key(endpoint,path)
         val entry=synchronized(lock) {
             if(key in active) return@withContext AuxiliaryOutcome.JournalFailed
-            when(val started=begin(key,operation)) {
+            when(val started=begin(key,operation,intent)) {
                 JournalStart.Failed -> return@withContext AuxiliaryOutcome.JournalFailed
                 is JournalStart.Blocked -> return@withContext AuxiliaryOutcome.JournalBlocked(path,started.entry)
                 is JournalStart.Ready -> {

@@ -222,4 +222,6 @@
     <string name="portal_journal_restore">استعادة النسخة</string>
     <string name="portal_journal_remove">حذف الملف</string>
     <string name="portal_journal_binary_create">إنشاء ملف ثنائي حصرياً</string>
+    <string name="portal_journal_expected_size">حجم الملف المقصود: %1$d بايت</string>
+    <string name="portal_journal_legacy_intent">سجل قديم: لم يُحفظ حجم الملف المقصود وبصمته.</string>
 </resources>

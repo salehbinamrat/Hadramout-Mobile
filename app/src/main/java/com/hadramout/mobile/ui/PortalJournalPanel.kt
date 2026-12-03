@@ -49,6 +49,12 @@ internal fun PortalJournalPanel(router:RouterRecord,outcome:AuxiliaryOutcome?,bu
             Text(stringResource(operation))
             Text(stringResource(state))
             Text(entry.id)
+            entry.intent?.let {
+                Text(stringResource(R.string.portal_journal_expected_size,it.size))
+                androidx.compose.foundation.text.selection.SelectionContainer { Text("SHA-256: "+it.digest) }
+            }
+            if(entry.operation==PortalOperation.BinaryCreate && entry.intent==null)
+                Text(stringResource(R.string.portal_journal_legacy_intent))
             Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.startedAt)))
             if(PortalMutationJournal.blocked(entry)) {
                 OutlinedButton(onClick={confirm=true},enabled=!busy){Text(stringResource(R.string.portal_journal_review))}
