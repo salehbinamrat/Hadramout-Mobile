@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.hadramout.mobile.data.RouterRepository
 import com.hadramout.mobile.core.router.CredentialVault
+import com.hadramout.mobile.core.router.EncryptedPortalBackups
 import com.hadramout.mobile.core.router.LocalDiscovery
 import com.hadramout.mobile.ui.RouterViewModel
 import com.hadramout.mobile.ui.RouterScreen
@@ -28,7 +29,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val routerModel: RouterViewModel by viewModels {
-        RouterViewModel.factory(RouterRepository(HadramoutDatabase.get(applicationContext).routers(), CredentialVault(applicationContext)), LocalDiscovery(applicationContext))
+        RouterViewModel.factory(RouterRepository(HadramoutDatabase.get(applicationContext).routers(), CredentialVault(applicationContext), EncryptedPortalBackups(applicationContext)), LocalDiscovery(applicationContext))
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

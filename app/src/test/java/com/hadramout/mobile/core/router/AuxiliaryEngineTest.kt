@@ -1,0 +1,83 @@
+package com.hadramout.mobile.core.router
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class AuxiliaryEngineTest {
+    private val version=ReadResult.Success(listOf(mapOf("version" to "6.49.23")))
+    private fun ok(vararg rows: Map<String,String>)=ReadResult.Success(rows.toList())
+    private class Store(var fails: Boolean=false): PortalBackups {
+        val data=linkedMapOf<String,String>()
+        override fun save(path:String,contents:String):String? { if(fails)return null; val id=java.util.UUID.randomUUID().toString();data[id]=contents;return id }
+        override fun load(path:String,id:String)=data[id]
+        override fun list(path:String)=data.keys.toList()
+    }
+    private fun fixture(store:Store,vararg replies:ReadResult):Pair<AuxiliaryEngine,MutableList<List<String>>> {
+        val calls=mutableListOf<List<String>>(); val iterator=replies.iterator()
+        return AuxiliaryEngine({calls.add(it);iterator.next()},store) to calls
+    }
+    private val mac="AA:BB:CC:DD:EE:FF"
+    private val cookie=CatalogRow("*1","alice",mapOf("mac-address" to mac,"domain" to "net","expires-in" to "2m"))
+    private val cookieRaw=mapOf(".id" to "*1","user" to "alice","mac-address" to mac,"domain" to "net","expires-in" to "1m")
+    private val fields=mapOf("address" to "192.168.1.2","to-address" to "","mac-address" to mac,"server" to "hotspot1","type" to "regular","disabled" to "false","dynamic" to "false")
+    private val binding=CatalogRow("*2","192.168.1.2",fields)
+    private val file=CatalogRow("*3","flash/hotspot/login.html",mapOf("size" to "3"))
+    private val dirs=ok(mapOf("html-directory" to "flash/hotspot"))
+    private fun metadata(s:String)=ok(mapOf(".id" to "*3","name" to file.title,"size" to s.toByteArray().size.toString()))
+    private fun content(s:String)=ok(mapOf(".id" to "*3","name" to file.title,"size" to s.toByteArray().size.toString(),"contents" to s))
+    @Test fun cookieExpiryCanChangeButIdentityCannot() {
+        val (e,c)=fixture(Store(),version,ok(cookieRaw),ok(),ok())
+        assertEquals(AuxiliaryOutcome.Verified,e.run(AuxiliaryAction.RemoveCookie(cookie)))
+        assertEquals(listOf("/ip/hotspot/cookie/remove","=.id=*1"),c[2])
+        val (stale,calls)=fixture(Store(),version,ok(cookieRaw+("user" to "bob")))
+        assertEquals(AuxiliaryOutcome.Stale,stale.run(AuxiliaryAction.RemoveCookie(cookie)))
+        assertEquals(2,calls.size)
+    }
+    @Test fun bindingLimitedToSpecificStaticHost() {
+        val raw=fields+(".id" to "*2")
+        val (e,c)=fixture(Store(),version,ok(raw),ok(),ok(raw+("type" to "blocked")))
+        assertEquals(AuxiliaryOutcome.Verified,e.run(AuxiliaryAction.SetBindingType(binding,"blocked")))
+        assertEquals(listOf("/ip/hotspot/ip-binding/set","=.id=*2","=type=blocked"),c[2])
+        val (blocked,reads)=fixture(Store(),version)
+        assertEquals(AuxiliaryOutcome.Invalid,blocked.run(AuxiliaryAction.SetBindingType(binding.copy(fields=fields+("address" to "192.168.1.0/24")),"bypassed")))
+        assertEquals(1,reads.size)
+        assertFalse(AuxiliaryValidation.binding(binding.copy(fields=fields+("dynamic" to "true"))))
+    }
+    @Test fun staleBindingNeverWrites() {
+        val (e,c)=fixture(Store(),version,ok(fields+mapOf(".id" to "*2","server" to "other")))
+        assertEquals(AuxiliaryOutcome.Stale,e.run(AuxiliaryAction.SetBindingType(binding,"blocked")))
+        assertEquals(2,c.size)
+    }
+    @Test fun failedBackupBlocksAllFileWrites() {
+        val (e,c)=fixture(Store(true),version,dirs,metadata("old"),content("old"))
+        assertEquals(AuxiliaryOutcome.BackupFailed,e.run(AuxiliaryAction.Replace(file,"new")))
+        assertTrue(c.all{it.first().endsWith("/print")})
+    }
+    @Test fun fileReplacementBacksUpAndVerifiesExactReadback() {
+        val store=Store()
+        val (e,c)=fixture(store,version,dirs,metadata("old"),content("old"),dirs,metadata("old"),content("old"),ok(),dirs,metadata("new"),content("new"))
+        val result=e.run(AuxiliaryAction.Replace(file,"new")) as AuxiliaryOutcome.FileVerified
+        assertEquals("old",store.data[result.backupId])
+        assertEquals(listOf("/file/set","=.id=*3","=contents=new"),c[7])
+    }
+    @Test fun restorePreservesCurrentVersion() {
+        val store=Store();val oldId=store.save(file.title,"old")!!
+        val (e,_)=fixture(store,version,dirs,metadata("new"),content("new"),dirs,metadata("new"),content("new"),ok(),dirs,metadata("old"),content("old"))
+        val result=e.run(AuxiliaryAction.Restore(file,oldId)) as AuxiliaryOutcome.FileVerified
+        assertEquals("new",store.data[result.backupId]);assertEquals("old",store.data[oldId])
+    }
+    @Test fun unsafePathsAndIncompleteContentsBlocked() {
+        val (e,c)=fixture(Store(),version)
+        assertEquals(AuxiliaryOutcome.Invalid,e.run(AuxiliaryAction.Backup(file.copy(title="flash/hotspot/../secret.html"))))
+        assertEquals(1,c.size)
+        val (bad,reads)=fixture(Store(),version,dirs,metadata("old"),ok(mapOf(".id" to "*3","name" to file.title,"size" to "3","contents" to "x")))
+        assertEquals(AuxiliaryOutcome.Unavailable,bad.run(AuxiliaryAction.Replace(file,"new")))
+        assertTrue(reads.all{it.first().endsWith("/print")})
+        assertFalse(AuxiliaryValidation.text("ع".repeat(2049)))
+    }
+    @Test fun uncertainWriteNeverRetries() {
+        val (e,c)=fixture(Store(),version,dirs,metadata("old"),content("old"),dirs,metadata("old"),content("old"),ReadResult.Failure(ReadFailure.TIMEOUT))
+        assertEquals(AuxiliaryOutcome.Unknown,e.run(AuxiliaryAction.Replace(file,"new")))
+        assertEquals(1,c.count{it.first()=="/file/set"})
+    }
+}

@@ -1,0 +1,122 @@
+package com.hadramout.mobile.core.router
+
+import com.hadramout.mobile.core.RouterOsFamily
+import com.hadramout.mobile.core.RouterOsVersion
+import java.util.UUID
+
+internal sealed interface AuxiliaryAction {
+    data class RemoveCookie(val row: CatalogRow): AuxiliaryAction
+    data class SetBindingType(val row: CatalogRow, val type: String): AuxiliaryAction
+    data class Backup(val row: CatalogRow): AuxiliaryAction
+    data class ListBackups(val row: CatalogRow): AuxiliaryAction
+    class Replace(val row: CatalogRow, val text: String): AuxiliaryAction {
+        override fun toString() = "Replace([REDACTED])"
+    }
+    data class Restore(val row: CatalogRow, val backupId: String): AuxiliaryAction
+}
+internal sealed interface AuxiliaryOutcome {
+    data object Verified: AuxiliaryOutcome
+    data object Invalid: AuxiliaryOutcome
+    data object Stale: AuxiliaryOutcome
+    data object Unavailable: AuxiliaryOutcome
+    data object Unknown: AuxiliaryOutcome
+    data object BackupFailed: AuxiliaryOutcome
+    data class BackedUp(val id: String): AuxiliaryOutcome
+    data class Backups(val ids: List<String>): AuxiliaryOutcome
+    data class FileVerified(val backupId: String): AuxiliaryOutcome
+}
+internal interface PortalBackups {
+    fun save(path: String, contents: String): String?
+    fun load(path: String, id: String): String?
+    fun list(path: String): List<String>
+}
+internal object AuxiliaryValidation {
+    private val types = setOf("regular","blocked","bypassed")
+    fun type(value: String) = value in types
+    fun mac(value: String?) = value != null && Regex("(?i)[0-9a-f]{2}(:[0-9a-f]{2}){5}").matches(value) &&
+        value.uppercase() !in setOf("00:00:00:00:00:00","FF:FF:FF:FF:FF:FF")
+    fun ipv4(value: String?): Boolean {
+        val s = value?.removeSuffix("/32") ?: return false
+        val parts = s.split('.')
+        return parts.size == 4 && parts.all { it.length in 1..3 && it.all { c -> c in '0'..'9' } && (it.toIntOrNull() ?: -1) in 0..255 && (it.length == 1 || !it.startsWith('0')) } && s != "0.0.0.0" && s != "255.255.255.255"
+    }
+    fun binding(row: CatalogRow) = HotspotValidation.id(row.id) && mac(row.fields["mac-address"]) &&
+        ipv4(row.fields["address"]) && type(row.fields["type"].orEmpty()) &&
+        row.fields["dynamic"] in setOf("false","no") && row.fields["disabled"] in setOf("false","no","true","yes") &&
+        !row.fields["server"].isNullOrBlank() && row.fields["server"] != "all"
+    fun text(value: String): Boolean = value.toByteArray(Charsets.UTF_8).size in 1..4096 &&
+        value.none { it == '\u0000' || it == '\uFFFD' || (it.isISOControl() && it !in listOf('\n','\r','\t')) } &&
+        String(value.toByteArray(Charsets.UTF_8), Charsets.UTF_8) == value
+    fun file(row: CatalogRow): Boolean = HotspotValidation.id(row.id) &&
+        row.title.substringAfterLast('.').lowercase() in setOf("html","htm","css","js","json","txt") &&
+        PortalPath.directory(row.title) == row.title
+    fun backupId(id: String) = runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false)
+}
+
+/** All remote changes use the authenticated session and one fixed command, never scripts.
+ * Changes can race with another administrator; no automatic retry or rollback on ambiguity. */
+internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResult, private val backups: PortalBackups) {
+    private fun read(command: ReadCommand) = rows(command.words())
+    private fun rows(words: List<String>) = (exchange(words) as? ReadResult.Success)?.rows
+    private fun write(words: List<String>) = exchange(words) is ReadResult.Success
+    fun run(action: AuxiliaryAction): AuxiliaryOutcome {
+        val version = read(ReadCommand.SYSTEM)?.singleOrNull()?.get("version") ?: return AuxiliaryOutcome.Unavailable
+        if (RouterOsVersion.classify(version) !in listOf(RouterOsFamily.MODERN_V6,RouterOsFamily.V7)) return AuxiliaryOutcome.Unavailable
+        return when(action) {
+            is AuxiliaryAction.RemoveCookie -> removeCookie(action.row)
+            is AuxiliaryAction.SetBindingType -> binding(action.row, action.type)
+            is AuxiliaryAction.Backup -> portal(action.row, null, null, false)
+            is AuxiliaryAction.ListBackups -> if (AuxiliaryValidation.file(action.row)) AuxiliaryOutcome.Backups(backups.list(action.row.title)) else AuxiliaryOutcome.Invalid
+            is AuxiliaryAction.Replace -> portal(action.row, action.text, null, true)
+            is AuxiliaryAction.Restore -> portal(action.row, null, action.backupId, true)
+        }
+    }
+    private fun removeCookie(row: CatalogRow): AuxiliaryOutcome {
+        if (!HotspotValidation.id(row.id) || row.title.isBlank() || !AuxiliaryValidation.mac(row.fields["mac-address"])) return AuxiliaryOutcome.Invalid
+        val before = read(ReadCommand.HOTSPOT_COOKIES) ?: return AuxiliaryOutcome.Unavailable
+        val actual = before.singleOrNull { it[".id"] == row.id } ?: return AuxiliaryOutcome.Stale
+        // Expiry counts down; do not compare it. All stable identity fields must match.
+        if (actual["user"] != row.title || actual["mac-address"] != row.fields["mac-address"] ||
+            actual["domain"] != row.fields["domain"]) return AuxiliaryOutcome.Stale
+        if (!write(listOf("/ip/hotspot/cookie/remove","=.id=${row.id}"))) return AuxiliaryOutcome.Unknown
+        val after = read(ReadCommand.HOTSPOT_COOKIES) ?: return AuxiliaryOutcome.Unknown
+        return if (after.none { it[".id"] == row.id }) AuxiliaryOutcome.Verified else AuxiliaryOutcome.Unknown
+    }
+    private fun binding(row: CatalogRow, type: String): AuxiliaryOutcome {
+        if (!AuxiliaryValidation.binding(row) || !AuxiliaryValidation.type(type) || type == row.fields["type"]) return AuxiliaryOutcome.Invalid
+        val before = read(ReadCommand.HOTSPOT_BINDINGS) ?: return AuxiliaryOutcome.Unavailable
+        val actual = before.singleOrNull { it[".id"] == row.id } ?: return AuxiliaryOutcome.Stale
+        val fields = ReadCommand.HOTSPOT_BINDINGS.properties.split(',').filter { it != ".id" }
+        if (fields.any { actual[it] != row.fields[it] }) return AuxiliaryOutcome.Stale
+        if (!write(listOf("/ip/hotspot/ip-binding/set","=.id=${row.id}","=type=$type"))) return AuxiliaryOutcome.Unknown
+        val after = read(ReadCommand.HOTSPOT_BINDINGS)?.singleOrNull { it[".id"] == row.id } ?: return AuxiliaryOutcome.Unknown
+        return if (fields.all { after[it] == if(it=="type") type else actual[it] }) AuxiliaryOutcome.Verified else AuxiliaryOutcome.Unknown
+    }
+    private data class FileState(val contents: String, val size: Int)
+    private fun file(row: CatalogRow): FileState? {
+        val dirs = read(ReadCommand.PORTAL_PROFILES)?.flatMap { listOfNotNull(it["html-directory"],it["html-directory-override"]) }
+            ?.mapNotNull(PortalPath::directory)?.toSet() ?: return null
+        if (!PortalPath.inDirectories(row.title,dirs)) return null
+        val entry = read(ReadCommand.PORTAL_FILES)?.singleOrNull { it[".id"] == row.id && it["name"] == row.title } ?: return null
+        val size = entry["size"]?.toIntOrNull()?.takeIf { it in 1..4096 } ?: return null
+        val data = rows(listOf("/file/print","=.proplist=.id,name,size,contents","?name=${row.title}"))?.singleOrNull() ?: return null
+        if (data[".id"] != row.id || data["name"] != row.title || data["size"]?.toIntOrNull() != size) return null
+        val text = data["contents"] ?: return null
+        if (!AuxiliaryValidation.text(text) || text.toByteArray(Charsets.UTF_8).size != size) return null
+        return FileState(text,size)
+    }
+    private fun portal(row: CatalogRow, replacement: String?, restoreId: String?, change: Boolean): AuxiliaryOutcome {
+        if (!AuxiliaryValidation.file(row) || replacement?.let { !AuxiliaryValidation.text(it) } == true ||
+            restoreId?.let { !AuxiliaryValidation.backupId(it) } == true) return AuxiliaryOutcome.Invalid
+        val before = file(row) ?: return AuxiliaryOutcome.Unavailable
+        val desired = if (restoreId != null) backups.load(row.title,restoreId) ?: return AuxiliaryOutcome.BackupFailed else replacement
+        if (change && (desired == null || !AuxiliaryValidation.text(desired))) return AuxiliaryOutcome.Invalid
+        val backup = backups.save(row.title,before.contents) ?: return AuxiliaryOutcome.BackupFailed
+        if (!change) return AuxiliaryOutcome.BackedUp(backup)
+        // Re-read after durable backup; no write if another admin changed the content.
+        if (file(row) != before) return AuxiliaryOutcome.Stale
+        if (!write(listOf("/file/set","=.id=${row.id}","=contents=$desired"))) return AuxiliaryOutcome.Unknown
+        val after = file(row) ?: return AuxiliaryOutcome.Unknown
+        return if (after.contents == desired) AuxiliaryOutcome.FileVerified(backup) else AuxiliaryOutcome.Unknown
+    }
+}

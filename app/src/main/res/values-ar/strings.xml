@@ -140,4 +140,26 @@
     <string name="catalog_state">الحالة</string>
     <string name="catalog_starts">بدء الصلاحية</string>
     <string name="catalog_other">خاصية</string>
+    <string name="aux_scope">User Manager للقراءة فقط. تعديلات الهوتسبوت المحددة تتطلب التأكيد، وتعديل الملفات يتطلب نسخة مشفرة.</string>
+    <string name="aux_dynamic">ديناميكي</string>
+    <string name="aux_cookie_remove">حذف هذا الكوكي</string>
+    <string name="aux_binding_edit">تعديل نوع الربط</string>
+    <string name="aux_backup">إنشاء نسخة احتياطية مشفرة</string>
+    <string name="aux_list_backups">عرض معرفات النسخ</string>
+    <string name="aux_replace">استبدال الملف النصي</string>
+    <string name="aux_restore">استعادة نسخة</string>
+    <string name="aux_confirm">تأكيد على %1$s: %2$s</string>
+    <string name="aux_cookie_warning">حذف هذا الكوكي فقط؛ قد يحتاج العميل إلى تسجيل الدخول مجدداً.</string>
+    <string name="aux_binding_warning">تغيير النوع يؤثر على الوصول. التجاوز يلغي تسجيل دخول الهوتسبوت والحظر يمنع الوصول. يدعم هذا المحرر الربط الثابت المحدد فقط.</string>
+    <string name="aux_regular">عادي</string>
+    <string name="aux_blocked">محظور</string>
+    <string name="aux_bypassed">تجاوز المصادقة</string>
+    <string name="aux_replace_warning">ملف نصي UTF-8 موجود فقط حتى 4096 بايت. ألصق المحتوى البديل كاملاً. تحفظ نسخة مشفرة من الملف الحالي أولاً. قد يؤدي HTML غير صالح إلى تعطل الدخول؛ اختبر في بيئة تجريبية.</string>
+    <string name="aux_new_text">المحتوى البديل الكامل</string>
+    <string name="aux_restore_warning">أدخل معرف نسخة تخص هذا الراوتر والمسار فقط. يحفظ المحتوى الحالي قبل الاستعادة. النسخ محلية لهذا التثبيت.</string>
+    <string name="aux_backup_key">معرف النسخة</string>
+    <string name="aux_backup_failed">تعذر حفظ النسخة أو قراءتها. لم تتم محاولة كتابة الملف.</string>
+    <string name="aux_backup_id">النسخة المشفرة: %1$s</string>
+    <string name="aux_file_verified">تم التحقق من محتوى الملف. نسخة المحتوى السابق: %1$s</string>
+    <string name="aux_backup_count">النسخ المحلية: %1$d</string>
 </resources>

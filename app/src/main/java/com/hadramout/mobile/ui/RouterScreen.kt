@@ -93,9 +93,9 @@ internal fun RouterScreen(networks: NetworkViewModel, routers: RouterViewModel) 
                         HotspotPanel(router, state.hotspot?.takeIf { it.first == router }?.second, busy) { action ->
                             routers.hotspot(router, action)
                         }
-                        CatalogPanel(router, state.catalog?.takeIf { it.first == router }?.second, busy) { kind ->
-                            routers.catalog(router, kind)
-                        }
+                        CatalogPanel(router, state.catalog?.takeIf { it.first == router }?.second, state.auxiliary?.takeIf { it.first == router }?.second, busy,
+                            load = { kind -> routers.catalog(router, kind) },
+                            apply = { action -> routers.auxiliary(router,action) })
                         if ((state.monitoring as? MonitoringResult.Ready)?.snapshot?.router == router) {
                             MonitorSummary((state.monitoring as MonitoringResult.Ready).snapshot, state.previous)
                         }
