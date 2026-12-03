@@ -61,16 +61,32 @@ internal object PortalDownload {
         return AuxiliaryOutcome.Downloaded(row.title,first)
     }
 
-    /** Verify a destination by reading at most size+1 bytes, not provider metadata. */
-    fun matches(input: InputStream, expected: ByteArray): Boolean {
+    enum class Comparison { Exact, LocalShorter, LocalLonger, Different, Unavailable }
+
+    /** Compares at most remote length+1 bytes. Length differences are classified
+     * as prefixes only if all common bytes match. This cannot prove why a
+     * difference arose; a matching prefix is not permission to resume a write. */
+    fun compare(input: InputStream, expected: ByteArray): Comparison {
+        if(expected.size !in 1..MAX_BYTES) return Comparison.Unavailable
         val buffer=ByteArray(4096)
         var offset=0
-        while(offset<expected.size) {
-            val n=input.read(buffer,0,minOf(buffer.size,expected.size-offset))
-            if(n<=0) return false
-            for(i in 0 until n) if(buffer[i]!=expected[offset+i]) return false
-            offset+=n
-        }
-        return input.read()==-1
+        var equal=true
+        try {
+            while(offset<expected.size) {
+                val n=input.read(buffer,0,minOf(buffer.size,expected.size-offset))
+                if(n<0) return if(equal) Comparison.LocalShorter else Comparison.Different
+                if(n==0) return Comparison.Unavailable
+                for(i in 0 until n) if(buffer[i]!=expected[offset+i]) equal=false
+                offset+=n
+            }
+            val extra=input.read()
+            return when {
+                !equal -> Comparison.Different
+                extra!=-1 -> Comparison.LocalLonger
+                else -> Comparison.Exact
+            }
+        } catch(_: java.io.IOException) { return Comparison.Unavailable }
+        finally { buffer.fill(0) }
     }
+    fun matches(input: InputStream, expected: ByteArray): Boolean = compare(input,expected)==Comparison.Exact
 }

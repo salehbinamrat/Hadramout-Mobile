@@ -199,4 +199,11 @@
     <string name="sftp_warning">Read only, no router writes. Enter the SSH host-key SHA256 fingerprint obtained from a trusted independent source, not from an unverified connection. Uses saved router credentials only after SSH key verification. The file must also match the TLS API catalog before and after the transfer.</string>
     <string name="sftp_port">SSH port</string>
     <string name="sftp_pin">Trusted SHA256: fingerprint</string>
+    <string name="portal_compare_local">Compare with original file on phone</string>
+    <string name="portal_compare_exact">Exact byte match with the downloaded snapshot.</string>
+    <string name="portal_compare_local_shorter">The local file is a matching shorter prefix of the router snapshot.</string>
+    <string name="portal_compare_local_longer">The router snapshot is a matching shorter prefix of the local file. Possible partial transfer.</string>
+    <string name="portal_compare_different">Contents differ; this is not a matching prefix.</string>
+    <string name="portal_compare_unavailable">Could not complete the comparison.</string>
+    <string name="portal_compare_notice">Comparison is read-only and uses the downloaded snapshot, not a fresh live read. It does not establish the cause of any difference or authorize automatic resume.</string>
 </resources>
