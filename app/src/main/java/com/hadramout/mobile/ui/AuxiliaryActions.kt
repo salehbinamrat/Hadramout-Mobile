@@ -1,5 +1,11 @@
 package com.hadramout.mobile.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -39,6 +45,29 @@ internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: C
     var type by remember(row) { mutableStateOf(row.fields["type"].orEmpty()) }
     var text by remember(row, current) { mutableStateOf(current?.text.orEmpty()) }
     var backupId by remember(row, current) { mutableStateOf("") }
+    var importing by remember(row,current) { mutableStateOf(false) }
+    var importFailed by remember(row,current) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri != null && mode == 3 && current != null && !importing) {
+            val expected = current
+            importing=true
+            importFailed=false
+            scope.launch {
+                try {
+                    val loaded=withContext(Dispatchers.IO) {
+                        try { context.contentResolver.openInputStream(uri)?.use { PortalText.readText(it,expected.maxBytes) } }
+                        catch (_: java.io.IOException) { null }
+                        catch (_: SecurityException) { null }
+                    }
+                    if(mode==3) {
+                        if(loaded==null) importFailed=true else text=loaded
+                    }
+                } finally { importing=false }
+            }
+        }
+    }
     when(kind) {
         CatalogKind.COOKIES -> TextButton(onClick={mode=1},enabled=!busy&&AuxiliaryValidation.mac(row.fields["mac-address"])) { Text(stringResource(R.string.aux_cookie_remove)) }
         CatalogKind.BINDINGS -> if(AuxiliaryValidation.binding(row)) {
@@ -61,8 +90,8 @@ internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: C
         else -> Unit
     }
     if(mode==0) return
-    val valid=when(mode) {1->true;2->AuxiliaryValidation.type(type)&&type!=row.fields["type"];3->current!=null&&AuxiliaryValidation.text(text)&&text!=current.text;4->current!=null&&backupId in current.backupIds;5->AuxiliaryValidation.binding(row);6->AuxiliaryValidation.binding(row)&&AuxiliaryValidation.disabled(row.fields["disabled"])==true;else->false}
-    fun close(){mode=0;text="";backupId=""}
+    val valid=when(mode) {1->true;2->AuxiliaryValidation.type(type)&&type!=row.fields["type"];3->current!=null&&AuxiliaryValidation.text(text,current.maxBytes)&&text!=current.text&&!importing;4->current!=null&&backupId in current.backupIds;5->AuxiliaryValidation.binding(row);6->AuxiliaryValidation.binding(row)&&AuxiliaryValidation.disabled(row.fields["disabled"])==true;else->false}
+    fun close(){if(!importing){mode=0;text="";backupId="";importFailed=false}}
     AlertDialog(onDismissRequest={close()},title={Text(stringResource(R.string.aux_confirm,router.label,row.title))},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             when(mode){
@@ -75,7 +104,12 @@ internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: C
                 }
                 3->{
                     Text(stringResource(R.string.aux_replace_warning))
-                    OutlinedTextField(text,{if(it.length<=4096)text=it},label={Text(stringResource(R.string.aux_new_text))},modifier=Modifier.fillMaxWidth(),minLines=5)
+                    val limit=current?.maxBytes ?: PortalText.LEGACY_LIMIT
+                    Text(stringResource(R.string.aux_text_limit,text.toByteArray(Charsets.UTF_8).size,limit))
+                    OutlinedButton(onClick={picker.launch(arrayOf("text/*","application/json","application/javascript","application/octet-stream"))},enabled=!busy&&!importing){Text(stringResource(R.string.aux_import_text))}
+                    if(importing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if(importFailed) Text(stringResource(R.string.aux_import_error),color=MaterialTheme.colorScheme.error)
+                    OutlinedTextField(text,{if(it.length<=limit)text=it},label={Text(stringResource(R.string.aux_new_text))},enabled=!importing,modifier=Modifier.fillMaxWidth(),minLines=5,maxLines=12)
                 }
                 5->Text(stringResource(if(AuxiliaryValidation.disabled(row.fields["disabled"])==true) R.string.bind_enable_warning else R.string.bind_disable_warning))
                 6->Text(stringResource(R.string.bind_remove_warning))
@@ -91,5 +125,5 @@ internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: C
             when(mode){1->apply(AuxiliaryAction.RemoveCookie(row));2->apply(AuxiliaryAction.SetBindingType(row,type));3->current?.let { apply(AuxiliaryAction.Replace(row,text,it.digest)) };4->current?.let { apply(AuxiliaryAction.Restore(row,backupId,it.digest)) };5->apply(AuxiliaryAction.SetBindingEnabled(row,AuxiliaryValidation.disabled(row.fields["disabled"])==true));6->apply(AuxiliaryAction.RemoveBinding(row))}
             close()
         }){Text(stringResource(R.string.hs_apply))}},
-        dismissButton={TextButton(onClick={close()}){Text(stringResource(R.string.cancel_action))}})
+        dismissButton={TextButton(enabled=!importing,onClick={close()}){Text(stringResource(R.string.cancel_action))}})
 }

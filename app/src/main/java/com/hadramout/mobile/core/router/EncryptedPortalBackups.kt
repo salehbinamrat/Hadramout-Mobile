@@ -25,7 +25,7 @@ internal class EncryptedPortalBackups(context: Context) {
         private fun aad(path: String,id: String) = ("portal-v1\n"+endpoint.binding()+"\n"+path+"\n"+id).toByteArray(Charsets.UTF_8)
         override fun save(path: String, contents: String): String? = synchronized(lock) {
             try {
-                if (!AuxiliaryValidation.text(contents)) return@synchronized null
+                if (!AuxiliaryValidation.text(contents,PortalText.MODERN_LIMIT)) return@synchronized null
                 val dir = directory(path)
                 if (!dir.isDirectory && !dir.mkdirs()) return@synchronized null
                 if ((dir.listFiles()?.size ?: 256) >= 256) return@synchronized null
@@ -47,15 +47,15 @@ internal class EncryptedPortalBackups(context: Context) {
             try {
                 if (!AuxiliaryValidation.backupId(id)) return@synchronized null
                 val file=File(directory(path),id)
-                if (!file.isFile || file.length() !in 30..4125) return@synchronized null
+                if (!file.isFile || file.length() !in (PortalText.ENVELOPE_OVERHEAD+1)..(PortalText.MODERN_LIMIT+PortalText.ENVELOPE_OVERHEAD)) return@synchronized null
                 val key=key(false) ?: return@synchronized null
                 val bytes=AtomicFile(file).readFully()
-                if(bytes.size !in 30..4125 || bytes[0]!=1.toByte()) return@synchronized null
+                if(bytes.size !in (PortalText.ENVELOPE_OVERHEAD+1)..(PortalText.MODERN_LIMIT+PortalText.ENVELOPE_OVERHEAD) || bytes[0]!=1.toByte()) return@synchronized null
                 val cipher=Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.DECRYPT_MODE,key,GCMParameterSpec(128,bytes.copyOfRange(1,13)))
                 cipher.updateAAD(aad(path,id))
                 val plain=cipher.doFinal(bytes,13,bytes.size-13)
-                try { String(plain,Charsets.UTF_8).takeIf(AuxiliaryValidation::text) } finally { plain.fill(0) }
+                try { PortalText.decode(plain,PortalText.MODERN_LIMIT) } finally { plain.fill(0) }
             } catch (_: Exception) { null }
         }
         override fun list(path: String): List<String> = synchronized(lock) {

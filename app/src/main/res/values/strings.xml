@@ -154,7 +154,7 @@
     <string name="aux_regular">Regular</string>
     <string name="aux_blocked">Blocked</string>
     <string name="aux_bypassed">Bypassed</string>
-    <string name="aux_replace_warning">Existing UTF-8 text only, up to 4096 bytes. Edit the verified current text. A changed source will block the write. An encrypted version of the current file is saved first. Invalid HTML can break login; verify in a test environment.</string>
+    <string name="aux_replace_warning">Existing UTF-8 text only; the limit depends on the reported RouterOS version. Edit the verified current text. A changed source will block the write. An encrypted version of the current file is saved first. Invalid HTML can break login; verify in a test environment.</string>
     <string name="aux_new_text">Full replacement content</string>
     <string name="aux_restore_warning">Select a backup for this exact router and path. Current contents are backed up before restoring. Backups stay on this installation.</string>
     <string name="aux_backup_key">Backup UUID</string>
@@ -176,4 +176,7 @@
     <string name="bind_remove_warning">Delete only this disabled rule. Reload to verify; no automatic recreation.</string>
     <string name="bind_edit_address">Edit addresses and server</string>
     <string name="bind_edit_address_warning">Only disabled regular bindings. Leave translated address empty to request no translation. Check IP availability on the network separately; this checks binding records only. Reload and confirm before enabling.</string>
+    <string name="aux_text_limit">UTF-8: %1$d / %2$d bytes</string>
+    <string name="aux_import_text">Choose local text file</string>
+    <string name="aux_import_error">Could not read a valid UTF-8 text file within the size limit. Current draft was preserved.</string>
 </resources>

@@ -154,7 +154,7 @@
     <string name="aux_regular">عادي</string>
     <string name="aux_blocked">محظور</string>
     <string name="aux_bypassed">تجاوز المصادقة</string>
-    <string name="aux_replace_warning">ملف نصي UTF-8 موجود فقط حتى 4096 بايت. عدّل النص الحالي المتحقق منه. يمنع الحفظ إذا تغير المصدر. تحفظ نسخة مشفرة من الملف الحالي أولاً. قد يؤدي HTML غير صالح إلى تعطل الدخول؛ اختبر في بيئة تجريبية.</string>
+    <string name="aux_replace_warning">ملف نصي UTF-8 موجود فقط؛ يعتمد الحد على إصدار RouterOS المبلغ عنه. عدّل النص الحالي المتحقق منه. يمنع الحفظ إذا تغير المصدر. تحفظ نسخة مشفرة من الملف الحالي أولاً. قد يؤدي HTML غير صالح إلى تعطل الدخول؛ اختبر في بيئة تجريبية.</string>
     <string name="aux_new_text">المحتوى البديل الكامل</string>
     <string name="aux_restore_warning">اختر نسخة تخص هذا الراوتر والمسار فقط. يحفظ المحتوى الحالي قبل الاستعادة. النسخ محلية لهذا التثبيت.</string>
     <string name="aux_backup_key">معرف النسخة</string>
@@ -176,4 +176,7 @@
     <string name="bind_remove_warning">حذف هذه القاعدة المعطلة فقط. أعد التحميل للتحقق؛ لا تتم إعادة الإنشاء تلقائياً.</string>
     <string name="bind_edit_address">تعديل العناوين والخادم</string>
     <string name="bind_edit_address_warning">للربط العادي المعطل فقط. اترك العنوان المحول فارغاً لطلب إلغاء الترجمة. تحقق من توفر العناوين في الشبكة بشكل مستقل؛ الفحص هنا لسجلات الربط فقط. أعد التحميل وأكد قبل التفعيل.</string>
+    <string name="aux_text_limit">UTF-8: %1$d / %2$d بايت</string>
+    <string name="aux_import_text">اختيار ملف نصي من الهاتف</string>
+    <string name="aux_import_error">تعذرت قراءة ملف نصي صالح بترميز UTF-8 ضمن الحد المسموح. تم الاحتفاظ بالمسودة الحالية.</string>
 </resources>

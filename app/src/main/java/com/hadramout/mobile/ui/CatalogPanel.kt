@@ -42,12 +42,14 @@ internal fun CatalogPanel(router: RouterRecord, result: CatalogResult?, auxiliar
                 Text(stringResource(R.string.user_count,filtered.size,result.rows.size))
                 if(filtered.isEmpty()) Text(stringResource(R.string.catalog_empty))
                 filtered.drop(page*50).take(50).forEach { row ->
+                    key(result.kind,row.id) {
                     HorizontalDivider()
                     Text(row.title,style=MaterialTheme.typography.bodyLarge)
                     row.fields.forEach { (key,value) ->
                         Text("${stringResource(fieldTitle(key))}: ${value.ifEmpty { stringResource(R.string.catalog_blank) }}")
                     }
                     AuxiliaryRowActions(router,result.kind,row,auxiliary as? AuxiliaryOutcome.Previewed,busy,apply)
+                    }
                 }
                 Row {
                     TextButton(onClick={page--},enabled=page>0){Text(stringResource(R.string.page_previous))}

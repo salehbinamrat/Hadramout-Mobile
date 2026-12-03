@@ -30,7 +30,7 @@ internal sealed interface AuxiliaryOutcome {
     data class BackedUp(val id: String): AuxiliaryOutcome
     data class Backups(val ids: List<String>): AuxiliaryOutcome
     data class FileVerified(val backupId: String): AuxiliaryOutcome
-    class Previewed(val row: CatalogRow, val text: String, val digest: String, val backupIds: List<String>): AuxiliaryOutcome {
+    class Previewed(val row: CatalogRow, val text: String, val digest: String, val backupIds: List<String>, val maxBytes: Int): AuxiliaryOutcome {
         override fun toString() = "Previewed([REDACTED])"
     }
 }
@@ -72,7 +72,8 @@ internal object AuxiliaryValidation {
         binding(row) && disabled(row.fields["disabled"]) == true && row.fields["type"] == "regular" &&
         addBinding(address,mac,server) && (translated.isEmpty() || unicast(translated)) &&
         translation(row.fields["to-address"]) != null
-    fun text(value: String): Boolean = value.toByteArray(Charsets.UTF_8).size in 1..4096 &&
+    fun text(value: String, maxBytes: Int = PortalText.LEGACY_LIMIT): Boolean = maxBytes in 1..PortalText.MODERN_LIMIT &&
+        value.toByteArray(Charsets.UTF_8).size in 1..maxBytes &&
         value.none { it == '\u0000' || it == '\uFFFD' || (it.isISOControl() && it !in listOf('\n','\r','\t')) } &&
         String(value.toByteArray(Charsets.UTF_8), Charsets.UTF_8) == value
     fun file(row: CatalogRow): Boolean = HotspotValidation.id(row.id) &&
@@ -93,6 +94,7 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
     fun run(action: AuxiliaryAction): AuxiliaryOutcome {
         val version = read(ReadCommand.SYSTEM)?.singleOrNull()?.get("version") ?: return AuxiliaryOutcome.Unavailable
         if (RouterOsVersion.classify(version) !in listOf(RouterOsFamily.MODERN_V6,RouterOsFamily.V7)) return AuxiliaryOutcome.Unavailable
+        val fileLimit = PortalText.limit(version)
         return when(action) {
             is AuxiliaryAction.RemoveCookie -> removeCookie(action.row)
             is AuxiliaryAction.AddBinding -> addBinding(action)
@@ -100,11 +102,11 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
             is AuxiliaryAction.SetBindingEnabled -> changeBindingEnabled(action.row,action.enabled)
             is AuxiliaryAction.RemoveBinding -> removeBinding(action.row)
             is AuxiliaryAction.SetBindingType -> binding(action.row, action.type)
-            is AuxiliaryAction.Backup -> portal(action.row, null, null, false, null)
+            is AuxiliaryAction.Backup -> portal(action.row, null, null, false, null, fileLimit)
             is AuxiliaryAction.ListBackups -> if (AuxiliaryValidation.file(action.row)) AuxiliaryOutcome.Backups(backups.list(action.row.title)) else AuxiliaryOutcome.Invalid
-            is AuxiliaryAction.Preview -> preview(action.row)
-            is AuxiliaryAction.Replace -> portal(action.row, action.text, null, true, action.expectedDigest)
-            is AuxiliaryAction.Restore -> portal(action.row, null, action.backupId, true, action.expectedDigest)
+            is AuxiliaryAction.Preview -> preview(action.row, fileLimit)
+            is AuxiliaryAction.Replace -> portal(action.row, action.text, null, true, action.expectedDigest, fileLimit)
+            is AuxiliaryAction.Restore -> portal(action.row, null, action.backupId, true, action.expectedDigest, fileLimit)
         }
     }
     private fun removeCookie(row: CatalogRow): AuxiliaryOutcome {
@@ -244,39 +246,39 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
     }
 
     private data class FileState(val contents: String, val size: Int)
-    private fun file(row: CatalogRow): FileState? {
+    private fun file(row: CatalogRow, maxBytes: Int): FileState? {
         val dirs = read(ReadCommand.PORTAL_PROFILES)?.flatMap { listOfNotNull(it["html-directory"],it["html-directory-override"]) }
             ?.mapNotNull(PortalPath::directory)?.toSet() ?: return null
         if (!PortalPath.inDirectories(row.title,dirs)) return null
         val entry = read(ReadCommand.PORTAL_FILES)?.singleOrNull { it[".id"] == row.id && it["name"] == row.title } ?: return null
-        val size = entry["size"]?.toIntOrNull()?.takeIf { it in 1..4096 } ?: return null
+        val size = entry["size"]?.toIntOrNull()?.takeIf { it in 1..maxBytes } ?: return null
         val data = rows(listOf("/file/print","=.proplist=.id,name,size,contents","?name=${row.title}"))?.singleOrNull() ?: return null
         if (data[".id"] != row.id || data["name"] != row.title || data["size"]?.toIntOrNull() != size) return null
         val text = data["contents"] ?: return null
-        if (!AuxiliaryValidation.text(text) || text.toByteArray(Charsets.UTF_8).size != size) return null
+        if (!AuxiliaryValidation.text(text,maxBytes) || text.toByteArray(Charsets.UTF_8).size != size) return null
         return FileState(text,size)
     }
-    private fun preview(row: CatalogRow): AuxiliaryOutcome {
+    private fun preview(row: CatalogRow, maxBytes: Int): AuxiliaryOutcome {
         if (!AuxiliaryValidation.file(row)) return AuxiliaryOutcome.Invalid
-        val current = file(row) ?: return AuxiliaryOutcome.Unavailable
+        val current = file(row,maxBytes) ?: return AuxiliaryOutcome.Unavailable
         return AuxiliaryOutcome.Previewed(row, current.contents, AuxiliaryValidation.digest(current.contents),
-            backups.list(row.title).filter(AuxiliaryValidation::backupId).take(256))
+            backups.list(row.title).filter(AuxiliaryValidation::backupId).take(256),maxBytes)
     }
-    private fun portal(row: CatalogRow, replacement: String?, restoreId: String?, change: Boolean, expectedDigest: String?): AuxiliaryOutcome {
-        if (!AuxiliaryValidation.file(row) || replacement?.let { !AuxiliaryValidation.text(it) } == true ||
+    private fun portal(row: CatalogRow, replacement: String?, restoreId: String?, change: Boolean, expectedDigest: String?, maxBytes: Int): AuxiliaryOutcome {
+        if (!AuxiliaryValidation.file(row) || replacement?.let { !AuxiliaryValidation.text(it,maxBytes) } == true ||
             restoreId?.let { !AuxiliaryValidation.backupId(it) } == true ||
             (change && (expectedDigest == null || !AuxiliaryValidation.validDigest(expectedDigest)))) return AuxiliaryOutcome.Invalid
-        val before = file(row) ?: return AuxiliaryOutcome.Unavailable
+        val before = file(row,maxBytes) ?: return AuxiliaryOutcome.Unavailable
         if (change && AuxiliaryValidation.digest(before.contents) != expectedDigest) return AuxiliaryOutcome.Stale
         val desired = if (restoreId != null) backups.load(row.title,restoreId) ?: return AuxiliaryOutcome.BackupFailed else replacement
-        if (change && (desired == null || !AuxiliaryValidation.text(desired))) return AuxiliaryOutcome.Invalid
+        if (change && (desired == null || !AuxiliaryValidation.text(desired,maxBytes))) return AuxiliaryOutcome.Invalid
         if (change && desired == before.contents) return AuxiliaryOutcome.Invalid
         val backup = backups.save(row.title,before.contents) ?: return AuxiliaryOutcome.BackupFailed
         if (!change) return AuxiliaryOutcome.BackedUp(backup)
         // Re-read after durable backup; no write if another admin changed the content.
-        if (file(row) != before) return AuxiliaryOutcome.Stale
+        if (file(row,maxBytes) != before) return AuxiliaryOutcome.Stale
         if (!write(listOf("/file/set","=.id=${row.id}","=contents=$desired"))) return AuxiliaryOutcome.Unknown
-        val after = file(row) ?: return AuxiliaryOutcome.Unknown
+        val after = file(row,maxBytes) ?: return AuxiliaryOutcome.Unknown
         return if (after.contents == desired) AuxiliaryOutcome.FileVerified(backup) else AuxiliaryOutcome.Unknown
     }
 }
