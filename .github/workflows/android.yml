@@ -51,6 +51,8 @@ jobs:
           fi
           test -x /usr/lib/openssh/sftp-server
           echo "HADRAMOUT_SFTP_SERVER=/usr/lib/openssh/sftp-server" >> "$GITHUB_ENV"
+      - name: Start isolated authenticated SSH lab
+        run: bash scripts/setup_ssh_lab.sh
       - name: Prepare pinned Robolectric SDK
         run: python3 scripts/gradle_ci.py --no-daemon :app:prepareRobolectricSdk
       - name: Core tests and lint
@@ -70,6 +72,9 @@ jobs:
           name: core-test-reports
           path: app/build/test-results/testDebugUnitTest/
           if-no-files-found: warn
+      - name: Stop isolated SSH lab
+        if: always()
+        run: bash scripts/cleanup_ssh_lab.sh
   release:
     name: Android Release
     runs-on: ubuntu-24.04
@@ -110,6 +115,8 @@ jobs:
           fi
           test -x /usr/lib/openssh/sftp-server
           echo "HADRAMOUT_SFTP_SERVER=/usr/lib/openssh/sftp-server" >> "$GITHUB_ENV"
+      - name: Start isolated authenticated SSH lab
+        run: bash scripts/setup_ssh_lab.sh
       - name: Prepare pinned Robolectric SDK
         run: python3 scripts/gradle_ci.py --no-daemon :app:prepareRobolectricSdk
       - name: Tests before packaging
@@ -140,3 +147,6 @@ jobs:
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
+      - name: Stop isolated SSH lab
+        if: always()
+        run: bash scripts/cleanup_ssh_lab.sh

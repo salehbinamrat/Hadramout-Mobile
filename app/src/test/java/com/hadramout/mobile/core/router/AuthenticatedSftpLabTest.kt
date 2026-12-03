@@ -1,0 +1,77 @@
+package com.hadramout.mobile.core.router
+
+import com.jcraft.jsch.ChannelSubsystem
+import com.jcraft.jsch.JSch
+import com.jcraft.jsch.JSchException
+import java.io.File
+import java.util.UUID
+import org.junit.Assert.*
+import org.junit.Test
+
+/** End-to-end protocol over real loopback SSH, ephemeral keys only. */
+class AuthenticatedSftpLabTest {
+    private data class Lab(val directory: File,val port: Int,val user: String,val pin: String)
+    private fun lab(): Lab {
+        val dir=System.getenv("HADRAMOUT_SSH_LAB_DIR")
+        val port=System.getenv("HADRAMOUT_SSH_LAB_PORT")?.toIntOrNull()
+        val user=System.getenv("HADRAMOUT_SSH_LAB_USER")
+        if(System.getenv("CI")=="true") {
+            assertNotNull("Authenticated SSH lab required",dir)
+            assertNotNull("Authenticated SSH lab port required",port)
+            assertNotNull("Authenticated SSH lab user required",user)
+        } else org.junit.Assume.assumeTrue("Set up isolated SSH lab first",dir!=null && port!=null && user!=null)
+        val base=File(requireNotNull(dir))
+        return Lab(base,requireNotNull(port),requireNotNull(user),File(base,"host.pin").readText().trim())
+    }
+    private fun connect(lab:Lab,pin:String):com.jcraft.jsch.Session {
+        val ssh=JSch()
+        ssh.addIdentity(File(lab.directory,"client").absolutePath)
+        val session=PinnedSshPolicy.session(ssh,lab.user,"127.0.0.1",lab.port,pin,"publickey")
+        try {
+            session.connect(5000)
+            session.timeout=5000
+            return session
+        } catch(e:Exception){session.disconnect();throw e}
+    }
+    @Test(timeout=30000) fun authenticatedSubsystemCreatesVerifiesAndRefusesCollision() {
+        val lab=lab()
+        val suffix=UUID.randomUUID().toString().replace("-","")
+        val path="portal/hadramout-$suffix.png"
+        val original=ByteArray(65539){(it%256).toByte()}
+        val file=File(lab.directory,path)
+        val session=connect(lab,lab.pin)
+        try {
+            fun attempt(bytes:ByteArray):ExclusiveSftpPrototype.Result {
+                val channel=session.openChannel("subsystem") as ChannelSubsystem
+                try {
+                    channel.setSubsystem("sftp")
+                    channel.setWantReply(true)
+                    val input=channel.inputStream
+                    val output=channel.outputStream
+                    channel.connect(5000)
+                    return ExclusiveSftpPrototype.createVerified(input,output,path,bytes)
+                } finally { channel.disconnect() }
+            }
+            assertEquals(ExclusiveSftpPrototype.Result.Verified,attempt(original))
+            assertArrayEquals(original,file.readBytes())
+            assertEquals(ExclusiveSftpPrototype.Result.Refused,attempt(byteArrayOf(9,8,7)))
+            assertArrayEquals(original,file.readBytes())
+        } finally {
+            session.disconnect()
+            if(file.exists()) assertTrue(file.delete())
+        }
+    }
+    @Test(timeout=15000) fun incorrectHostFingerprintRejectsAuthenticatedConnection() {
+        val lab=lab()
+        val wrong=SftpPolicy.fingerprint(byteArrayOf(1,2,3,4))
+        assertNotEquals(lab.pin,wrong)
+        try {
+            val session=connect(lab,wrong)
+            session.disconnect()
+            fail("SSH accepted an incorrect pin")
+        } catch(_: JSchException) { /* expected rejection */ }
+        // Positive control proves the rejection was not simply a dead server.
+        val good=connect(lab,lab.pin)
+        try { assertTrue(good.isConnected) } finally { good.disconnect() }
+    }
+}

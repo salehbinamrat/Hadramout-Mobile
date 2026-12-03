@@ -55,21 +55,9 @@ internal object PinnedSftpClient {
     }
     private fun transfer(raw: Socket,endpoint: RouterEndpoint,credentials: RouterCredentials,row: CatalogRow,port: Int,pin: String): AuxiliaryOutcome {
         val ssh=JSch()
-        ssh.setHostKeyRepository(PinnedHostKey(endpoint.host,port,pin))
-        val session=ssh.getSession(credentials.username,endpoint.host,port)
+        val session=PinnedSshPolicy.session(ssh,credentials.username,endpoint.host,port,pin,"password")
         val password=credentials.password.toByteArray(Charsets.UTF_8)
         try {
-            session.setConfig("StrictHostKeyChecking","yes")
-            session.setConfig("PreferredAuthentications","password")
-            session.setConfig("MaxAuthTries","1")
-            session.setConfig("kex","curve25519-sha256,ecdh-sha2-nistp256,diffie-hellman-group14-sha256")
-            session.setConfig("server_host_key","ssh-ed25519,ecdsa-sha2-nistp256,rsa-sha2-512,rsa-sha2-256")
-            session.setConfig("cipher.c2s","aes256-ctr,aes128-ctr")
-            session.setConfig("cipher.s2c","aes256-ctr,aes128-ctr")
-            session.setConfig("mac.c2s","hmac-sha2-256,hmac-sha2-512")
-            session.setConfig("mac.s2c","hmac-sha2-256,hmac-sha2-512")
-            session.setConfig("compression.c2s","none")
-            session.setConfig("compression.s2c","none")
             session.setSocketFactory(object: SocketFactory {
                 override fun createSocket(host: String,requestedPort: Int): Socket {
                     require(host==endpoint.host && requestedPort==port)
