@@ -1,6 +1,9 @@
 package com.hadramout.mobile.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -11,7 +14,7 @@ import com.hadramout.mobile.core.router.*
 import com.hadramout.mobile.domain.RouterRecord
 
 @Composable
-internal fun CatalogPanel(router: RouterRecord, result: CatalogResult?, busy: Boolean, load: (CatalogKind)->Unit) {
+internal fun CatalogPanel(router: RouterRecord, result: CatalogResult?, auxiliary: AuxiliaryOutcome?, busy: Boolean, load: (CatalogKind)->Unit, apply: (AuxiliaryAction)->Unit) {
     var expanded by remember(router.id) { mutableStateOf(false) }
     var query by remember(result) { mutableStateOf("") }
     var page by remember(result) { mutableIntStateOf(0) }
@@ -20,7 +23,8 @@ internal fun CatalogPanel(router: RouterRecord, result: CatalogResult?, busy: Bo
     }
     if (!expanded) return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.catalog_read_only))
+        Text(stringResource(R.string.aux_scope))
+        AuxiliaryStatus(auxiliary)
         CatalogKind.entries.forEach { kind ->
             OutlinedButton(onClick = { load(kind) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(catalogTitle(kind)))
@@ -42,6 +46,7 @@ internal fun CatalogPanel(router: RouterRecord, result: CatalogResult?, busy: Bo
                     row.fields.forEach { (key,value) ->
                         Text("${stringResource(fieldTitle(key))}: ${value.ifEmpty { stringResource(R.string.catalog_blank) }}")
                     }
+                    AuxiliaryRowActions(router,result.kind,row,busy,apply)
                 }
                 Row {
                     TextButton(onClick={page--},enabled=page>0){Text(stringResource(R.string.page_previous))}
@@ -71,6 +76,7 @@ private fun fieldTitle(key: String): Int = when(key) {
     "server" -> R.string.catalog_server
     "type" -> R.string.catalog_type
     "disabled" -> R.string.user_disabled
+    "dynamic" -> R.string.aux_dynamic
     "size" -> R.string.catalog_size
     "customer","owner" -> R.string.catalog_owner
     "actual-profile","profile" -> R.string.catalog_profile

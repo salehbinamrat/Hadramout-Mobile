@@ -140,4 +140,26 @@
     <string name="catalog_state">State</string>
     <string name="catalog_starts">Starts when</string>
     <string name="catalog_other">Property</string>
+    <string name="aux_scope">User Manager is read-only. Selected Hotspot actions require confirmation; file changes require encrypted backups.</string>
+    <string name="aux_dynamic">Dynamic</string>
+    <string name="aux_cookie_remove">Remove this cookie</string>
+    <string name="aux_binding_edit">Change binding type</string>
+    <string name="aux_backup">Create encrypted backup</string>
+    <string name="aux_list_backups">List backup IDs</string>
+    <string name="aux_replace">Replace text file</string>
+    <string name="aux_restore">Restore backup</string>
+    <string name="aux_confirm">Confirm on %1$s: %2$s</string>
+    <string name="aux_cookie_warning">Remove only this cookie. The client may need to sign in again.</string>
+    <string name="aux_binding_warning">Changing the type affects access. Bypassed skips Hotspot login; blocked denies access. Only an existing specific static binding is supported.</string>
+    <string name="aux_regular">Regular</string>
+    <string name="aux_blocked">Blocked</string>
+    <string name="aux_bypassed">Bypassed</string>
+    <string name="aux_replace_warning">Existing UTF-8 text only, up to 4096 bytes. Paste the full replacement. An encrypted version of the current file is saved first. Invalid HTML can break login; verify in a test environment.</string>
+    <string name="aux_new_text">Full replacement content</string>
+    <string name="aux_restore_warning">Enter a backup ID for this exact router and path. Current contents are backed up before restoring. Backups stay on this installation.</string>
+    <string name="aux_backup_key">Backup UUID</string>
+    <string name="aux_backup_failed">Backup could not be saved or read. No file write was attempted.</string>
+    <string name="aux_backup_id">Encrypted backup: %1$s</string>
+    <string name="aux_file_verified">File contents verified. Previous version backup: %1$s</string>
+    <string name="aux_backup_count">Local backups: %1$d</string>
 </resources>

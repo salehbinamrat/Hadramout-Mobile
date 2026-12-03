@@ -22,6 +22,7 @@ internal enum class ConnectionFailure { TLS, AUTHENTICATION, LEGACY_UNSUPPORTED,
 internal sealed interface ConnectionResult {
     data class Read(val result: ReadResult) : ConnectionResult
     data class Hotspot(val result: HotspotOutcome) : ConnectionResult
+    data class Auxiliary(val result: AuxiliaryOutcome) : ConnectionResult
     data class Failed(val reason: ConnectionFailure) : ConnectionResult
 }
 
@@ -44,6 +45,9 @@ internal class SecureRouterClient(
 
     suspend fun hotspot(endpoint: RouterEndpoint, credentials: RouterCredentials, action: HotspotAction): ConnectionResult =
         connect(endpoint, credentials) { ConnectionResult.Hotspot(HotspotEngine(it::exchange).run(action)) }
+
+    suspend fun auxiliary(endpoint: RouterEndpoint, credentials: RouterCredentials, action: AuxiliaryAction, backups: PortalBackups): ConnectionResult =
+        connect(endpoint, credentials) { ConnectionResult.Auxiliary(AuxiliaryEngine(it::exchange,backups).run(action)) }
 
     private suspend fun connect(endpoint: RouterEndpoint, credentials: RouterCredentials, operation: (RouterReadSession) -> ConnectionResult): ConnectionResult =
         withTimeoutOrNull(totalTimeoutMs) {

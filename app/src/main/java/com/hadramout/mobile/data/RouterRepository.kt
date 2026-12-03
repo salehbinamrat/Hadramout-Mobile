@@ -13,7 +13,7 @@ import kotlinx.coroutines.sync.withLock
 
 internal enum class RouterWrite { SAVED, DUPLICATE_OR_INVALID, MISSING, VAULT_ERROR, STORAGE_ERROR, REMOVED }
 
-internal class RouterRepository(private val dao: RouterDao, private val vault: CredentialVault, private val client: SecureRouterClient = SecureRouterClient()) {
+internal class RouterRepository(private val dao: RouterDao, private val vault: CredentialVault, private val portalBackups: EncryptedPortalBackups, private val client: SecureRouterClient = SecureRouterClient()) {
     private val mutex = Mutex()
 
     fun observe(network: String) = dao.observe(network).map { rows -> rows.map { it.record() } }
@@ -69,7 +69,7 @@ internal class RouterRepository(private val dao: RouterDao, private val vault: C
                     ConnectionFailure.LEGACY_UNSUPPORTED -> ProbeFailure.VERSION
                     else -> ProbeFailure.CONNECTION
                 })
-                is ConnectionResult.Hotspot -> RouterProbe.Failed(ProbeFailure.CONNECTION)
+                is ConnectionResult.Hotspot, is ConnectionResult.Auxiliary -> RouterProbe.Failed(ProbeFailure.CONNECTION)
                 is ConnectionResult.Read -> {
                     val rows = (result.result as? ReadResult.Success)?.rows ?: return@withLock RouterProbe.Failed(ProbeFailure.CONNECTION)
                     val version = rows.singleOrNull()?.get("version") ?: return@withLock RouterProbe.Failed(ProbeFailure.CONNECTION)
@@ -135,6 +135,20 @@ internal class RouterRepository(private val dao: RouterDao, private val vault: C
             }.load(kind)
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) { CatalogResult.Unavailable }
+    }
+
+    suspend fun auxiliary(record: RouterRecord, action: AuxiliaryAction): AuxiliaryOutcome = mutex.withLock {
+        try {
+            if (dao.find(record.networkId.toString(),record.id.toString())?.record()!=record) return@withLock AuxiliaryOutcome.Stale
+            val scoped=portalBackups.scoped(record.endpoint())
+            if(action is AuxiliaryAction.ListBackups) return@withLock if(AuxiliaryValidation.file(action.row)) AuxiliaryOutcome.Backups(scoped.list(action.row.title)) else AuxiliaryOutcome.Invalid
+            val credentials=(vault.load(record.endpoint()) as? VaultRead.Found)?.credentials ?: return@withLock AuxiliaryOutcome.Unavailable
+            when(val result=client.auxiliary(record.endpoint(),credentials,action,scoped)) {
+                is ConnectionResult.Auxiliary -> result.result
+                else -> AuxiliaryOutcome.Unknown
+            }
+        } catch(cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch(_: Exception) { AuxiliaryOutcome.Unknown }
     }
 
     private fun RouterEntity.record() = RouterRecord(UUID.fromString(networkId), UUID.fromString(id), label, host, port)
