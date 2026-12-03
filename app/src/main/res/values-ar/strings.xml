@@ -231,4 +231,12 @@
     <string name="binary_preflight_import_failed">الملف فارغ أو كبير جداً أو غير قابل للقراءة.</string>
     <string name="binary_preflight_check">فحص الوجهة</string>
     <string name="binary_preflight_ready">نجح الفحص الأولي للوجهة: %1$s</string>
+    <string name="binary_reconcile_open">فحص ملف الراوتر مقابل بيانات العملية</string>
+    <string name="binary_reconcile_notice">الفحص للقراءة فقط؛ لا يحسم سجل العملية ولا يسمح بإعادة الرفع. لا يمكن بهذا الفحص التحقق من ملف مفقود أو فارغ أو كبير جداً أو غير واضح الهوية.</string>
+    <string name="binary_reconcile_exact">الحجم وبصمة SHA-256 المقروءان يطابقان بيانات العملية.</string>
+    <string name="binary_reconcile_shorter">الملف المقروء أقصر. لم يُثبت تطابق بدايته أو سبب الاختلاف.</string>
+    <string name="binary_reconcile_longer">الملف المقروء أطول من الحجم المقصود.</string>
+    <string name="binary_reconcile_different">الحجم متطابق لكن بصمة SHA-256 مختلفة.</string>
+    <string name="binary_reconcile_unavailable">تعذر التحقق من الملف.</string>
+    <string name="binary_reconcile_observed">حجم الملف المقروء: %1$d بايت</string>
 </resources>

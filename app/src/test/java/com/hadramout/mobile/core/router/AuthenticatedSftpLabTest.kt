@@ -186,4 +186,31 @@ class AuthenticatedSftpLabTest {
             assertArrayEquals(bytes.copyOfRange(0,16384),target.readBytes())
         } finally { session.disconnect();if(target.exists())assertTrue(target.delete()) }
     }
+
+    @Test(timeout=30000) fun journalReconciliationReadsActualPartialFileWithoutChangingIt()=kotlinx.coroutines.runBlocking {
+        val lab=lab()
+        val dir=java.nio.file.Files.createTempDirectory("hadramout-reconcile-").toFile()
+        val file=File(dir,"hadramout-logo.png")
+        val intended=ByteArray(32771){it.toByte()}
+        val partial=intended.copyOfRange(0,16384)
+        file.writeBytes(partial)
+        val path=file.absolutePath.removePrefix("/")
+        val parent=path.substringBeforeLast('/')
+        val entry=PortalMutationEntry(UUID.randomUUID().toString(),PortalOperation.BinaryCreate,PortalMutationState.Uncertain,1L,PortalBinaryIntent.from(intended))
+        val session=connect(lab,lab.pin)
+        try {
+            val result=PortalBinaryReconciliation.inspect(path,entry,{command ->
+                when(command) {
+                    ReadCommand.SYSTEM -> listOf(mapOf("version" to "7.26"))
+                    ReadCommand.PORTAL_PROFILES -> listOf(mapOf("html-directory" to parent))
+                    ReadCommand.PORTAL_FILES -> listOf(mapOf(".id" to "*1","name" to parent,"type" to "directory"),
+                        mapOf(".id" to "*2","name" to path,"type" to "png file","size" to file.length().toString()))
+                    else -> error("unexpected command")
+                }
+            },{row->PinnedSftpClient.readAuthenticated(session,row)},{true})
+            assertEquals(AuxiliaryOutcome.BinaryReconciled(path,entry,PortalBinaryIntent.from(partial),PortalBinaryIntent.Comparison.Shorter),result)
+            assertArrayEquals(partial,file.readBytes())
+            assertEquals(PortalMutationState.Uncertain,entry.state)
+        } finally {session.disconnect();assertTrue(dir.deleteRecursively())}
+    }
 }

@@ -101,7 +101,7 @@ internal class RouterViewModel(private val repo: RouterRepository, private val d
         if(record.networkId.toString()!=mutable.value.network) return@operation
         mutable.update { it.copy(auxiliary=null,hotspot=null,monitoring=null,previous=null) }
         val result=repo.auxiliary(record,action)
-        val keep=action is AuxiliaryAction.ListBackups || action is AuxiliaryAction.Backup || action is AuxiliaryAction.Preview || action is AuxiliaryAction.Download || action is AuxiliaryAction.FindBackups || action is AuxiliaryAction.SftpDownload || action is AuxiliaryAction.BinaryPreflight || action is AuxiliaryAction.InspectJournal || action is AuxiliaryAction.ReviewJournal || result is AuxiliaryOutcome.JournalBlocked || result==AuxiliaryOutcome.JournalFailed
+        val keep=action is AuxiliaryAction.ListBackups || action is AuxiliaryAction.Backup || action is AuxiliaryAction.Preview || action is AuxiliaryAction.Download || action is AuxiliaryAction.FindBackups || action is AuxiliaryAction.SftpDownload || action is AuxiliaryAction.BinaryPreflight || action is AuxiliaryAction.ReconcileBinary || action is AuxiliaryAction.InspectJournal || action is AuxiliaryAction.ReviewJournal || result is AuxiliaryOutcome.JournalBlocked || result==AuxiliaryOutcome.JournalFailed
         mutable.update { it.copy(auxiliary=record to result,catalog=if(keep) it.catalog else null) }
     }
     fun discover() = operation {

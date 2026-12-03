@@ -34,6 +34,7 @@ internal fun AuxiliaryStatus(outcome: AuxiliaryOutcome?) {
             SelectionContainer { Text("SHA-256: "+outcome.intent.digest) }
             Text(stringResource(R.string.binary_preflight_notice))
         }
+        is AuxiliaryOutcome.BinaryReconciled -> Unit // displayed in PortalJournalPanel
         is AuxiliaryOutcome.JournalStatus -> Unit // displayed in PortalJournalPanel
         is AuxiliaryOutcome.JournalBlocked -> Text(stringResource(R.string.portal_journal_blocked,outcome.path),color=MaterialTheme.colorScheme.error)
         AuxiliaryOutcome.BackupFailed -> Text(stringResource(R.string.aux_backup_failed),color=MaterialTheme.colorScheme.error)

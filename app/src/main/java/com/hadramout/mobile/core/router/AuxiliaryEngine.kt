@@ -22,6 +22,7 @@ internal sealed interface AuxiliaryAction {
         override fun toString()="BinaryPreflight([REDACTED])"
     }
     data class InspectJournal(val path:String):AuxiliaryAction
+    data class ReconcileBinary(val path:String,val id:String,val port:Int,val pin:String):AuxiliaryAction
     data class ReviewJournal(val path:String,val id:String):AuxiliaryAction
     class CreateFile(val path: String, val text: String): AuxiliaryAction {
         override fun toString() = "CreateFile([REDACTED])"
@@ -42,6 +43,7 @@ internal sealed interface AuxiliaryOutcome {
     data object BackupFailed: AuxiliaryOutcome
     data object JournalFailed:AuxiliaryOutcome
     data class BinaryPreflightReady(val path:String,val intent:PortalBinaryIntent):AuxiliaryOutcome
+    data class BinaryReconciled(val path:String,val entry:PortalMutationEntry,val observed:PortalBinaryIntent,val comparison:PortalBinaryIntent.Comparison):AuxiliaryOutcome
     data class JournalStatus(val path:String,val entry:PortalMutationEntry?):AuxiliaryOutcome
     data class JournalBlocked(val path:String,val entry:PortalMutationEntry):AuxiliaryOutcome
     data class BackedUp(val id: String): AuxiliaryOutcome
@@ -140,7 +142,7 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
             is AuxiliaryAction.ListBackups -> if (AuxiliaryValidation.file(action.row)) AuxiliaryOutcome.Backups(backups.list(action.row.title)) else AuxiliaryOutcome.Invalid
             is AuxiliaryAction.Preview -> preview(action.row, fileLimit)
             is AuxiliaryAction.BinaryPreflight -> PortalBinaryPreflight.check(action.path,action.payload,::read)
-            is AuxiliaryAction.SftpDownload -> AuxiliaryOutcome.Invalid // separate SSH transport, never API fallback
+            is AuxiliaryAction.SftpDownload,is AuxiliaryAction.ReconcileBinary -> AuxiliaryOutcome.Invalid // separate SSH transport, never API fallback
             is AuxiliaryAction.Download -> if (fileLimit==PortalText.MODERN_LIMIT) PortalDownload.read(action.row,version,::read,chunk) else downloadLegacy(action.row,fileLimit)
             is AuxiliaryAction.FindBackups,is AuxiliaryAction.InspectJournal,is AuxiliaryAction.ReviewJournal -> AuxiliaryOutcome.Invalid
             is AuxiliaryAction.CreateFile -> createFile(action.path,action.text,null,fileLimit)
