@@ -37,7 +37,7 @@ internal fun CatalogPanel(router: RouterRecord, result: CatalogResult?, auxiliar
                 Text(stringResource(catalogTitle(result.kind)),style=MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.catalog_version,result.version))
                 if(result.kind==CatalogKind.BINDINGS) BindingCreate(router,busy,apply)
-                if(result.kind==CatalogKind.PORTAL && PortalText.limit(result.version)==PortalText.MODERN_LIMIT) PortalCreate(router,busy,apply)
+                if(result.kind==CatalogKind.PORTAL && PortalText.limit(result.version)==PortalText.MODERN_LIMIT) PortalCreate(router,busy,auxiliary as? AuxiliaryOutcome.RecoveryList,apply)
                 OutlinedTextField(query,{query=it;page=0},label={Text(stringResource(R.string.user_search))},singleLine=true,modifier=Modifier.fillMaxWidth())
                 val filtered = remember(result,query) { result.rows.filter { it.title.contains(query.trim(),ignoreCase=true) }.sortedBy { it.title } }
                 Text(stringResource(R.string.user_count,filtered.size,result.rows.size))
@@ -49,7 +49,7 @@ internal fun CatalogPanel(router: RouterRecord, result: CatalogResult?, auxiliar
                     row.fields.forEach { (key,value) ->
                         Text("${stringResource(fieldTitle(key))}: ${value.ifEmpty { stringResource(R.string.catalog_blank) }}")
                     }
-                    if(result.kind==CatalogKind.PORTAL && PortalText.limit(result.version)==PortalText.MODERN_LIMIT && PortalDownload.eligible(row)) {
+                    if(result.kind==CatalogKind.PORTAL && PortalDownload.eligibleForVersion(row,PortalText.limit(result.version))) {
                         TextButton(onClick={apply(AuxiliaryAction.Download(row))},enabled=!busy) { Text(stringResource(R.string.portal_download)) }
                     }
                     AuxiliaryRowActions(router,result.kind,row,auxiliary as? AuxiliaryOutcome.Previewed,busy,apply)

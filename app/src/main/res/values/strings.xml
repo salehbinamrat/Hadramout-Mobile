@@ -193,4 +193,6 @@
     <string name="portal_save_warning">This exports the original bytes without encryption to your chosen document provider. Files may contain sensitive information. Keep the destination private. No router changes.</string>
     <string name="portal_saved_verified">Saved and verified by reading the destination.</string>
     <string name="portal_save_unverified">Save failed or could not be verified. A partial local file may remain; inspect it before use.</string>
+    <string name="portal_find_backups">Find local recovery copies for this path</string>
+    <string name="portal_recovery_count">%1$s: %2$d readable backups, %3$d unreadable</string>
 </resources>
