@@ -111,8 +111,9 @@ internal object RouterOsFieldLab {
         val write=mode(env["HADRAMOUT_FIELD_MODE"],env["HADRAMOUT_FIELD_CONFIRM"],path)
             ?: error("Invalid mode, lab-only path or confirmation")
         val host=env["HADRAMOUT_FIELD_HOST"] ?: error("Missing host")
-        val apiPort=env["HADRAMOUT_FIELD_API_PORT"]?.toIntOrNull() ?: 8729
-        val sshPort=env["HADRAMOUT_FIELD_SSH_PORT"]?.toIntOrNull() ?: 22
+        fun port(key:String,fallback:Int):Int = env[key]?.let{it.toIntOrNull()?.takeIf{n->n in 1..65535} ?: error("Invalid configured port")} ?: fallback
+        val apiPort=port("HADRAMOUT_FIELD_API_PORT",8729)
+        val sshPort=port("HADRAMOUT_FIELD_SSH_PORT",22)
         val pin=env["HADRAMOUT_FIELD_PIN"] ?: error("Missing independent SSH pin")
         require(sshPort in 1..65535 && SftpPolicy.validPin(pin))
         val id=UUID.nameUUIDFromBytes("$host:$apiPort:$sshPort".toByteArray(Charsets.UTF_8))
@@ -127,6 +128,8 @@ internal object RouterOsFieldLab {
         try {
             val version=readApi(endpoint,credentials,ReadCommand.SYSTEM)?.singleOrNull()?.get("version")
             if(version==null)error("TLS API read unavailable")
+            require(com.hadramout.mobile.core.RouterOsVersion.classify(version) in setOf(
+                com.hadramout.mobile.core.RouterOsFamily.MODERN_V6,com.hadramout.mobile.core.RouterOsFamily.V7)){"Unsupported RouterOS family"}
             println("ROUTEROS_VERSION="+version.filter{it.isLetterOrDigit() || it in ".()- "}.take(80))
             val preliminary=PortalBinaryPreflight.check(path,payload){readApi(endpoint,credentials,it)}
             if(preliminary !is AuxiliaryOutcome.BinaryPreflightReady)error("API_SCOPE="+outcome(preliminary))
@@ -157,12 +160,29 @@ internal object RouterOsFieldLab {
             if(result!=AuxiliaryOutcome.Verified)error("Creation not verified; inspect manually; no retry")
             // Explicitly authorized disposable target only. This is a second deliberate
             // collision probe, never a retry; a nonconforming server could overwrite it.
+            fun scopedRow():CatalogRow? {
+                val dirs=readApi(endpoint,credentials,ReadCommand.PORTAL_PROFILES)?.flatMap{
+                    listOfNotNull(it["html-directory"],it["html-directory-override"])
+                }?.mapNotNull(PortalPath::directory)?.toSet() ?: return null
+                val parent=path.substringBeforeLast('/')
+                if(parent !in dirs)return null
+                val catalog=readApi(endpoint,credentials,ReadCommand.PORTAL_FILES) ?: return null
+                if(catalog.count{it["name"]?.equals(path,true)==true}!=1 ||
+                    catalog.count{it["name"]==parent && it["type"].equals("directory",true)}!=1)return null
+                val item=catalog.singleOrNull{it["name"]==path} ?: return null
+                val id=item[".id"] ?: return null
+                if(catalog.count{it[".id"]==id}!=1)return null
+                return CatalogRow(id,path,item.filterKeys{it in setOf("size","type")})
+            }
+            val row=scopedRow() ?: error("Pre-collision scope unavailable")
+            val original=PinnedSftpClient.readAuthenticated(connected,row) as? AuxiliaryOutcome.Downloaded ?: error("Pre-collision read unavailable")
+            if(original.digest!=payload.intent.digest || original.size!=payload.intent.size || scopedRow()!=row)
+                error("Pre-collision target changed")
             val different=png.copyOf().also{it[it.lastIndex]=(it.last().toInt() xor 1).toByte()}
             val collision=create(connected,path,different)
-            val catalog=readApi(endpoint,credentials,ReadCommand.PORTAL_FILES) ?: error("Post-collision catalog unavailable")
-            val item=catalog.singleOrNull{it["name"]==path} ?: error("Post-collision target unavailable")
-            val row=CatalogRow(item[".id"] ?: error("Missing ID"),path,item.filterKeys{it in setOf("size","type")})
-            val observed=PinnedSftpClient.readAuthenticated(connected,row) as? AuxiliaryOutcome.Downloaded ?: error("Post-collision read unavailable")
+            val after=scopedRow() ?: error("Post-collision scope unavailable")
+            val observed=PinnedSftpClient.readAuthenticated(connected,after) as? AuxiliaryOutcome.Downloaded ?: error("Post-collision read unavailable")
+            if(after!=row || scopedRow()!=after)error("Post-collision target changed")
             println("COLLISION_RESULT="+collision.name)
             println("OBSERVED_SIZE="+observed.size)
             println("OBSERVED_SHA256="+observed.digest)

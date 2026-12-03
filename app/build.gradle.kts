@@ -74,8 +74,8 @@ tasks.withType<Test>().configureEach {
 
 
 // Explicit local field lab only. Ordinary Core/Release never invoke it.
-val debugLabTests = tasks.named<Test>("testDebugUnitTest")
 tasks.register<JavaExec>("runRouterOsPortalLab") {
+    val debugLabTests = tasks.named<Test>("testDebugUnitTest")
     group = "verification"
     description = "Manual isolated RouterOS portal lab (read-only by default)"
     dependsOn(debugLabTests)
