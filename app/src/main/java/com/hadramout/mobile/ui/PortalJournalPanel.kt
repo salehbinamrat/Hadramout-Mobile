@@ -16,9 +16,11 @@ internal fun PortalJournalPanel(router:RouterRecord,outcome:AuxiliaryOutcome?,bu
     val status=when(outcome) {
         is AuxiliaryOutcome.JournalStatus -> outcome
         is AuxiliaryOutcome.JournalBlocked -> AuxiliaryOutcome.JournalStatus(outcome.path,outcome.entry)
+        is AuxiliaryOutcome.BinaryReconciled -> AuxiliaryOutcome.JournalStatus(outcome.path,outcome.entry)
         else -> null
     }
     var confirm by remember(router.id,status?.entry?.id){mutableStateOf(false)}
+    var reconcile by remember(router.id,status?.entry?.id){mutableStateOf(false)}
     TextButton(onClick={expanded=!expanded},enabled=!busy){Text(stringResource(R.string.portal_journal_open))}
     if(!expanded && status==null)return
     val target=path.trim()
@@ -56,7 +58,41 @@ internal fun PortalJournalPanel(router:RouterRecord,outcome:AuxiliaryOutcome?,bu
             if(entry.operation==PortalOperation.BinaryCreate && entry.intent==null)
                 Text(stringResource(R.string.portal_journal_legacy_intent))
             Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.startedAt)))
+            if(outcome is AuxiliaryOutcome.BinaryReconciled && outcome.entry==entry) {
+                val result=when(outcome.comparison) {
+                    PortalBinaryIntent.Comparison.Exact -> R.string.binary_reconcile_exact
+                    PortalBinaryIntent.Comparison.Shorter -> R.string.binary_reconcile_shorter
+                    PortalBinaryIntent.Comparison.Longer -> R.string.binary_reconcile_longer
+                    PortalBinaryIntent.Comparison.Different -> R.string.binary_reconcile_different
+                    PortalBinaryIntent.Comparison.Unavailable -> R.string.binary_reconcile_unavailable
+                }
+                Text(stringResource(result))
+                Text(stringResource(R.string.binary_reconcile_observed,outcome.observed.size))
+                androidx.compose.foundation.text.selection.SelectionContainer {Text("SHA-256: "+outcome.observed.digest)}
+                Text(stringResource(R.string.binary_reconcile_notice))
+            }
             if(PortalMutationJournal.blocked(entry)) {
+                if(entry.operation==PortalOperation.BinaryCreate && entry.intent?.valid()==true && PortalBinaryPolicy.path(status.path)) {
+                    OutlinedButton(onClick={reconcile=true},enabled=!busy){Text(stringResource(R.string.binary_reconcile_open))}
+                    if(reconcile) {
+                        var port by remember{mutableStateOf("22")}
+                        var pin by remember{mutableStateOf("")}
+                        val parsed=port.toIntOrNull()
+                        AlertDialog(onDismissRequest={reconcile=false},title={Text(stringResource(R.string.binary_reconcile_open))},
+                            text={Column {
+                                Text(stringResource(R.string.binary_reconcile_notice))
+                                Text(stringResource(R.string.sftp_warning))
+                                OutlinedTextField(port,{if(it.length<=5)port=it},label={Text(stringResource(R.string.sftp_port))},singleLine=true)
+                                OutlinedTextField(pin,{if(it.length<=80)pin=it},label={Text(stringResource(R.string.sftp_pin))},singleLine=true)
+                            }},
+                            confirmButton={TextButton(enabled=!busy && parsed!=null && parsed in 1..65535 && SftpPolicy.validPin(pin.trim()),onClick={
+                                val value=parsed ?: return@TextButton
+                                reconcile=false
+                                apply(AuxiliaryAction.ReconcileBinary(status.path,entry.id,value,pin.trim()))
+                            }){Text(stringResource(R.string.hs_apply))}},
+                            dismissButton={TextButton(onClick={reconcile=false}){Text(stringResource(R.string.cancel_action))}})
+                    }
+                }
                 OutlinedButton(onClick={confirm=true},enabled=!busy){Text(stringResource(R.string.portal_journal_review))}
                 if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text(stringResource(R.string.portal_journal_review))},
                     text={Text(stringResource(R.string.portal_journal_review_warning,status.path))},

@@ -171,6 +171,24 @@ internal class RouterRepository(private val dao: RouterDao, private val vault: C
                 }
             }
             val credentials=(vault.load(record.endpoint()) as? VaultRead.Found)?.credentials ?: return@withLock AuxiliaryOutcome.Unavailable
+            if(action is AuxiliaryAction.ReconcileBinary) {
+                if(!PortalBinaryPolicy.path(action.path) || !AuxiliaryValidation.backupId(action.id) ||
+                    action.port !in 1..65535 || !SftpPolicy.validPin(action.pin)) return@withLock AuxiliaryOutcome.Invalid
+                val key=PortalMutationJournal.key(record.endpoint(),action.path)
+                suspend fun recorded()=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){journal.inspect(key)}
+                val entry=when(val state=recorded()) {
+                    JournalRead.Failed -> return@withLock AuxiliaryOutcome.JournalFailed
+                    JournalRead.Missing -> return@withLock AuxiliaryOutcome.Stale
+                    is JournalRead.Present -> state.entry
+                }
+                if(entry.id!=action.id) return@withLock AuxiliaryOutcome.Stale
+                return@withLock PortalBinaryReconciliation.inspect(action.path,entry,read={command ->
+                    val answer=client.read(record.endpoint(),credentials,command) as? ConnectionResult.Read
+                    (answer?.result as? ReadResult.Success)?.rows
+                },download={row ->
+                    PinnedSftpClient.read(record.endpoint(),credentials,row,action.port,action.pin)
+                },current={recorded()==JournalRead.Present(entry)})
+            }
             if(action is AuxiliaryAction.SftpDownload) {
                 if(!SftpPolicy.eligible(action.row,action.port,action.pin)) return@withLock AuxiliaryOutcome.Invalid
                 suspend fun current(): CatalogRow? {

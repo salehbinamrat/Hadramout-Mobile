@@ -231,4 +231,12 @@
     <string name="binary_preflight_import_failed">File is empty, too large, or unreadable.</string>
     <string name="binary_preflight_check">Check destination</string>
     <string name="binary_preflight_ready">Preliminary destination check passed: %1$s</string>
+    <string name="binary_reconcile_open">Check router file against recorded intent</string>
+    <string name="binary_reconcile_notice">Read-only evidence; does not resolve the journal or authorize retry. Missing, empty, oversized or ambiguous files cannot be verified by this check.</string>
+    <string name="binary_reconcile_exact">Observed size and SHA-256 match the recorded intent.</string>
+    <string name="binary_reconcile_shorter">Observed file is shorter. Prefix and cause are not established.</string>
+    <string name="binary_reconcile_longer">Observed file is longer than intended.</string>
+    <string name="binary_reconcile_different">Same length, different SHA-256.</string>
+    <string name="binary_reconcile_unavailable">Unable to verify file.</string>
+    <string name="binary_reconcile_observed">Observed file size: %1$d bytes</string>
 </resources>
