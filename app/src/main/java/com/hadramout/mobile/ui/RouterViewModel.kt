@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.hadramout.mobile.core.router.DiscoveryResult
+import com.hadramout.mobile.core.router.CatalogKind
+import com.hadramout.mobile.core.router.CatalogResult
 import com.hadramout.mobile.core.router.HotspotAction
 import com.hadramout.mobile.core.router.HotspotOutcome
 import com.hadramout.mobile.core.router.LocalDiscovery
@@ -33,7 +35,8 @@ internal data class RouterUiState(
     val discovery: DiscoveryResult? = null,
     val monitoring: MonitoringResult? = null,
     val previous: MonitoringSnapshot? = null,
-    val hotspot: Pair<RouterRecord, HotspotOutcome>? = null
+    val hotspot: Pair<RouterRecord, HotspotOutcome>? = null,
+    val catalog: Pair<RouterRecord, CatalogResult>? = null
 )
 
 internal class RouterViewModel(private val repo: RouterRepository, private val discovery: LocalDiscovery) : ViewModel() {
@@ -63,11 +66,11 @@ internal class RouterViewModel(private val repo: RouterRepository, private val d
         if (record == null) { mutable.update { it.copy(invalid = true, write = null) }; return }
         operation {
             val result = repo.save(record, id != null)
-            mutable.update { it.copy(write = result, probe = null, monitoring = null, previous = null, hotspot = null) }
+            mutable.update { it.copy(write = result, probe = null, monitoring = null, previous = null, hotspot = null, catalog = null) }
         }
     }
     fun remove(record: RouterRecord) = operation {
-        mutable.update { it.copy(write = repo.remove(record), probe = null, monitoring = null, previous = null, hotspot = null) }
+        mutable.update { it.copy(write = repo.remove(record), probe = null, monitoring = null, previous = null, hotspot = null, catalog = null) }
     }
     fun check(record: RouterRecord, username: String, password: String, remember: Boolean) = operation {
         val result = repo.check(record, username, password, remember)
@@ -75,15 +78,21 @@ internal class RouterViewModel(private val repo: RouterRepository, private val d
     }
     fun monitor(record: RouterRecord) = operation {
         val old = (mutable.value.monitoring as? MonitoringResult.Ready)?.snapshot
-        mutable.update { it.copy(monitoring = null, previous = null, hotspot = null) }
+        mutable.update { it.copy(monitoring = null, previous = null, hotspot = null, catalog = null) }
         val result = repo.monitor(record)
         mutable.update { it.copy(monitoring = result, previous = old?.takeIf { it.router == record }) }
     }
     fun hotspot(record: RouterRecord, action: HotspotAction) = operation {
         if (record.networkId.toString() != mutable.value.network) return@operation
-        mutable.update { it.copy(hotspot = null, monitoring = null, previous = null) }
+        mutable.update { it.copy(hotspot = null, monitoring = null, previous = null, catalog = null) }
         val result = repo.hotspot(record, action)
         mutable.update { it.copy(hotspot = record to result) }
+    }
+    fun catalog(record: RouterRecord, kind: CatalogKind) = operation {
+        if (record.networkId.toString() != mutable.value.network) return@operation
+        mutable.update { it.copy(catalog = null, hotspot = null, monitoring = null, previous = null) }
+        val result = repo.catalog(record, kind)
+        mutable.update { it.copy(catalog = record to result) }
     }
     fun discover() = operation {
         mutable.update { it.copy(discovery = null) }

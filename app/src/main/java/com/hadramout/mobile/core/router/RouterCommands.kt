@@ -27,12 +27,17 @@ internal enum class ReadCommand(val path: String, val properties: String, val st
     HOTSPOT_ACTIVE("/ip/hotspot/active/print", ".id,user,address,uptime,mac-address,server,login-by"),
     HOTSPOT_PROFILES("/ip/hotspot/user/profile/print", ".id,name,rate-limit,shared-users"),
     HOTSPOT_MANAGE_USERS("/ip/hotspot/user/print", ".id,name,profile,disabled,limit-uptime,limit-bytes-total,server"),
-    V6_UM_USERS("/tool/user-manager/user/print", ".id,username,disabled"),
-    V6_UM_PROFILES("/tool/user-manager/profile/print", ".id,name"),
-    V6_UM_SESSIONS("/tool/user-manager/session/print", ".id,user"),
-    V7_UM_USERS("/user-manager/user/print", ".id,name,disabled"),
-    V7_UM_PROFILES("/user-manager/profile/print", ".id,name"),
-    V7_UM_SESSIONS("/user-manager/session/print", ".id,user");
+    HOTSPOT_COOKIES("/ip/hotspot/cookie/print", ".id,user,domain,mac-address,expires-in"),
+    HOTSPOT_BINDINGS("/ip/hotspot/ip-binding/print", ".id,address,to-address,mac-address,server,type,disabled"),
+    PORTAL_PROFILES("/ip/hotspot/profile/print", ".id,name,html-directory,html-directory-override"),
+    PORTAL_FILES("/file/print", ".id,name,type,size"),
+    V6_UM_USERS("/tool/user-manager/user/print", ".id,username,customer,actual-profile,disabled"),
+    V6_UM_PROFILES("/tool/user-manager/profile/print", ".id,name,owner,validity,price"),
+    V6_UM_SESSIONS("/tool/user-manager/session/print", ".id,user,customer,from-time,till-time,uptime,download,upload"),
+    V7_UM_USERS("/user-manager/user/print", ".id,name,disabled,group,shared-users"),
+    V7_UM_PROFILES("/user-manager/profile/print", ".id,name,validity,price,starts-when"),
+    V7_UM_SESSIONS("/user-manager/session/print", ".id,user,active,uptime,download,upload,status"),
+    V7_UM_ASSIGNMENTS("/user-manager/user-profile/print", ".id,user,profile,state,end-time");
 
     fun words(): List<String> = listOf(path, "=.proplist=$properties") + if (stats) listOf("=stats=") else emptyList()
 }
