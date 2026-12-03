@@ -57,7 +57,7 @@ internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: C
             scope.launch {
                 try {
                     val loaded=withContext(Dispatchers.IO) {
-                        try { context.contentResolver.openInputStream(uri)?.use { PortalText.import(it,expected.maxBytes) } }
+                        try { context.contentResolver.openInputStream(uri)?.use { PortalText.readText(it,expected.maxBytes) } }
                         catch (_: java.io.IOException) { null }
                         catch (_: SecurityException) { null }
                     }

@@ -259,13 +259,13 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
         return FileState(text,size)
     }
     private fun preview(row: CatalogRow, maxBytes: Int): AuxiliaryOutcome {
-        if (!AuxiliaryValidation.file(row,maxBytes)) return AuxiliaryOutcome.Invalid
+        if (!AuxiliaryValidation.file(row)) return AuxiliaryOutcome.Invalid
         val current = file(row,maxBytes) ?: return AuxiliaryOutcome.Unavailable
         return AuxiliaryOutcome.Previewed(row, current.contents, AuxiliaryValidation.digest(current.contents),
             backups.list(row.title).filter(AuxiliaryValidation::backupId).take(256),maxBytes)
     }
     private fun portal(row: CatalogRow, replacement: String?, restoreId: String?, change: Boolean, expectedDigest: String?, maxBytes: Int): AuxiliaryOutcome {
-        if (!AuxiliaryValidation.file(row,maxBytes) || replacement?.let { !AuxiliaryValidation.text(it,maxBytes) } == true ||
+        if (!AuxiliaryValidation.file(row) || replacement?.let { !AuxiliaryValidation.text(it,maxBytes) } == true ||
             restoreId?.let { !AuxiliaryValidation.backupId(it) } == true ||
             (change && (expectedDigest == null || !AuxiliaryValidation.validDigest(expectedDigest)))) return AuxiliaryOutcome.Invalid
         val before = file(row,maxBytes) ?: return AuxiliaryOutcome.Unavailable

@@ -25,9 +25,9 @@ class PortalTextTest {
     }
     @Test fun importReadsOnlyLimitPlusOne() {
         val input=ByteArrayInputStream(ByteArray(60000){65})
-        assertNull(PortalText.import(input,49152))
+        assertNull(PortalText.readText(input,49152))
         assertEquals(60000-49153,input.available())
-        assertEquals("x".repeat(4096),PortalText.import(ByteArrayInputStream(ByteArray(4096){120}),4096))
+        assertEquals("x".repeat(4096),PortalText.readText(ByteArrayInputStream(ByteArray(4096){120}),4096))
     }
     @Test fun modernContentFitsCodecWordWithoutIncreasingProtocolBounds() {
         val original="ع".repeat(24576)

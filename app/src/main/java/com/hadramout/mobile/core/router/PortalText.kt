@@ -31,7 +31,7 @@ internal object PortalText {
     /** Reads at most limit+1 bytes, never trusts a provider's length metadata.
      * The caller owns the stream and runs this operation off the UI thread.
      */
-    fun import(input: InputStream, maxBytes: Int): String? {
+    fun readText(input: InputStream, maxBytes: Int): String? {
         if (maxBytes !in 1..MODERN_LIMIT) return null
         val output=ByteArrayOutputStream()
         val buffer=ByteArray(4096)
