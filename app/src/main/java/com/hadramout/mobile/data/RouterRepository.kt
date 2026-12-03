@@ -125,6 +125,18 @@ internal class RouterRepository(private val dao: RouterDao, private val vault: C
         catch (_: Exception) { if (action == HotspotAction.ListAll) HotspotOutcome.Unavailable else HotspotOutcome.Unknown }
     }
 
+    suspend fun catalog(record: RouterRecord, kind: CatalogKind): CatalogResult = mutex.withLock {
+        try {
+            if (dao.find(record.networkId.toString(), record.id.toString())?.record() != record) return@withLock CatalogResult.Unavailable
+            val credentials = (vault.load(record.endpoint()) as? VaultRead.Found)?.credentials ?: return@withLock CatalogResult.Unavailable
+            RouterCatalog { command ->
+                val answer = client.read(record.endpoint(), credentials, command) as? ConnectionResult.Read
+                (answer?.result as? ReadResult.Success)?.rows
+            }.load(kind)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { CatalogResult.Unavailable }
+    }
+
     private fun RouterEntity.record() = RouterRecord(UUID.fromString(networkId), UUID.fromString(id), label, host, port)
     private fun RouterRecord.endpoint() = RouterEndpoint(networkId, id, host, port)
 }
