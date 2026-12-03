@@ -141,7 +141,7 @@ internal class RouterRepository(private val dao: RouterDao, private val vault: C
         try {
             if (dao.find(record.networkId.toString(),record.id.toString())?.record()!=record) return@withLock AuxiliaryOutcome.Stale
             val scoped=portalBackups.scoped(record.endpoint())
-            if(action is AuxiliaryAction.ListBackups) return@withLock if(AuxiliaryValidation.file(action.row)) AuxiliaryOutcome.Backups(scoped.list(action.row.title)) else AuxiliaryOutcome.Invalid
+            if(action is AuxiliaryAction.ListBackups) return@withLock if(AuxiliaryValidation.file(action.row)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AuxiliaryOutcome.Backups(scoped.list(action.row.title)) } else AuxiliaryOutcome.Invalid
             val credentials=(vault.load(record.endpoint()) as? VaultRead.Found)?.credentials ?: return@withLock AuxiliaryOutcome.Unavailable
             when(val result=client.auxiliary(record.endpoint(),credentials,action,scoped)) {
                 is ConnectionResult.Auxiliary -> result.result

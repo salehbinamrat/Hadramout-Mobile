@@ -46,7 +46,7 @@ internal fun CatalogPanel(router: RouterRecord, result: CatalogResult?, auxiliar
                     row.fields.forEach { (key,value) ->
                         Text("${stringResource(fieldTitle(key))}: ${value.ifEmpty { stringResource(R.string.catalog_blank) }}")
                     }
-                    AuxiliaryRowActions(router,result.kind,row,busy,apply)
+                    AuxiliaryRowActions(router,result.kind,row,auxiliary as? AuxiliaryOutcome.Previewed,busy,apply)
                 }
                 Row {
                     TextButton(onClick={page--},enabled=page>0){Text(stringResource(R.string.page_previous))}

@@ -50,20 +50,20 @@ class AuxiliaryEngineTest {
     }
     @Test fun failedBackupBlocksAllFileWrites() {
         val (e,c)=fixture(Store(true),version,dirs,metadata("old"),content("old"))
-        assertEquals(AuxiliaryOutcome.BackupFailed,e.run(AuxiliaryAction.Replace(file,"new")))
+        assertEquals(AuxiliaryOutcome.BackupFailed,e.run(AuxiliaryAction.Replace(file,"new",AuxiliaryValidation.digest("old"))))
         assertTrue(c.all{it.first().endsWith("/print")})
     }
     @Test fun fileReplacementBacksUpAndVerifiesExactReadback() {
         val store=Store()
         val (e,c)=fixture(store,version,dirs,metadata("old"),content("old"),dirs,metadata("old"),content("old"),ok(),dirs,metadata("new"),content("new"))
-        val result=e.run(AuxiliaryAction.Replace(file,"new")) as AuxiliaryOutcome.FileVerified
+        val result=e.run(AuxiliaryAction.Replace(file,"new",AuxiliaryValidation.digest("old"))) as AuxiliaryOutcome.FileVerified
         assertEquals("old",store.data[result.backupId])
         assertEquals(listOf("/file/set","=.id=*3","=contents=new"),c[7])
     }
     @Test fun restorePreservesCurrentVersion() {
         val store=Store();val oldId=store.save(file.title,"old")!!
         val (e,_)=fixture(store,version,dirs,metadata("new"),content("new"),dirs,metadata("new"),content("new"),ok(),dirs,metadata("old"),content("old"))
-        val result=e.run(AuxiliaryAction.Restore(file,oldId)) as AuxiliaryOutcome.FileVerified
+        val result=e.run(AuxiliaryAction.Restore(file,oldId,AuxiliaryValidation.digest("new"))) as AuxiliaryOutcome.FileVerified
         assertEquals("new",store.data[result.backupId]);assertEquals("old",store.data[oldId])
     }
     @Test fun unsafePathsAndIncompleteContentsBlocked() {
@@ -71,13 +71,53 @@ class AuxiliaryEngineTest {
         assertEquals(AuxiliaryOutcome.Invalid,e.run(AuxiliaryAction.Backup(file.copy(title="flash/hotspot/../secret.html"))))
         assertEquals(1,c.size)
         val (bad,reads)=fixture(Store(),version,dirs,metadata("old"),ok(mapOf(".id" to "*3","name" to file.title,"size" to "3","contents" to "x")))
-        assertEquals(AuxiliaryOutcome.Unavailable,bad.run(AuxiliaryAction.Replace(file,"new")))
+        assertEquals(AuxiliaryOutcome.Unavailable,bad.run(AuxiliaryAction.Replace(file,"new",AuxiliaryValidation.digest("old"))))
         assertTrue(reads.all{it.first().endsWith("/print")})
         assertFalse(AuxiliaryValidation.text("ع".repeat(2049)))
     }
     @Test fun uncertainWriteNeverRetries() {
         val (e,c)=fixture(Store(),version,dirs,metadata("old"),content("old"),dirs,metadata("old"),content("old"),ReadResult.Failure(ReadFailure.TIMEOUT))
-        assertEquals(AuxiliaryOutcome.Unknown,e.run(AuxiliaryAction.Replace(file,"new")))
+        assertEquals(AuxiliaryOutcome.Unknown,e.run(AuxiliaryAction.Replace(file,"new",AuxiliaryValidation.digest("old"))))
         assertEquals(1,c.count{it.first()=="/file/set"})
+    }
+
+    @Test fun previewReturnsExactTextAndRedactsItsString() {
+        val store=Store()
+        val id=store.save(file.title,"previous")!!
+        val (e,c)=fixture(store,version,dirs,metadata("old"),content("old"))
+        val preview=e.run(AuxiliaryAction.Preview(file)) as AuxiliaryOutcome.Previewed
+        assertEquals("old",preview.text)
+        assertEquals(AuxiliaryValidation.digest("old"),preview.digest)
+        assertEquals(listOf(id),preview.backupIds)
+        assertFalse(preview.toString().contains("old"))
+        assertTrue(c.all{it.first().endsWith("/print")})
+    }
+    @Test fun stalePreviewStopsBeforeBackupOrWrite() {
+        val store=Store()
+        val (e,c)=fixture(store,version,dirs,metadata("changed"),content("changed"))
+        assertEquals(AuxiliaryOutcome.Stale,e.run(AuxiliaryAction.Replace(file,"new",AuxiliaryValidation.digest("old"))))
+        assertTrue(store.data.isEmpty())
+        assertTrue(c.all{it.first().endsWith("/print")})
+    }
+    @Test fun unchangedContentDoesNotCreateBackupOrWrite() {
+        val store=Store()
+        val (e,c)=fixture(store,version,dirs,metadata("old"),content("old"))
+        assertEquals(AuxiliaryOutcome.Invalid,e.run(AuxiliaryAction.Replace(file,"old",AuxiliaryValidation.digest("old"))))
+        assertTrue(store.data.isEmpty())
+        assertTrue(c.all{it.first().endsWith("/print")})
+    }
+    @Test fun changeAfterBackupStillPreventsWrite() {
+        val store=Store()
+        val (e,c)=fixture(store,version,dirs,metadata("old"),content("old"),dirs,metadata("other"),content("other"))
+        assertEquals(AuxiliaryOutcome.Stale,e.run(AuxiliaryAction.Replace(file,"new",AuxiliaryValidation.digest("old"))))
+        assertEquals(listOf("old"),store.data.values.toList())
+        assertTrue(c.all{it.first().endsWith("/print")})
+    }
+    @Test fun staleRestoreCannotOverwriteNewerRemoteFile() {
+        val store=Store();val id=store.save(file.title,"original")!!
+        val (e,c)=fixture(store,version,dirs,metadata("changed"),content("changed"))
+        assertEquals(AuxiliaryOutcome.Stale,e.run(AuxiliaryAction.Restore(file,id,AuxiliaryValidation.digest("old"))))
+        assertEquals(1,store.data.size)
+        assertTrue(c.all{it.first().endsWith("/print")})
     }
 }

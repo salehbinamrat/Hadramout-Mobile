@@ -28,28 +28,34 @@ internal fun AuxiliaryStatus(outcome: AuxiliaryOutcome?) {
             Text(stringResource(R.string.aux_backup_count,outcome.ids.size))
             SelectionContainer { Text(outcome.ids.joinToString("\n")) }
         }
+        is AuxiliaryOutcome.Previewed -> Text(stringResource(R.string.aux_preview_ready))
         null -> Unit
     }
 }
 @Composable
-internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: CatalogRow, busy: Boolean, apply:(AuxiliaryAction)->Unit) {
-    var mode by remember(row) { mutableIntStateOf(0) }
+internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: CatalogRow, preview: AuxiliaryOutcome.Previewed?, busy: Boolean, apply:(AuxiliaryAction)->Unit) {
+    val current = preview?.takeIf { it.row == row }
+    var mode by remember(row, current) { mutableIntStateOf(0) }
     var type by remember(row) { mutableStateOf(row.fields["type"].orEmpty()) }
-    var text by remember(row) { mutableStateOf("") }
-    var backupId by remember(row) { mutableStateOf("") }
+    var text by remember(row, current) { mutableStateOf(current?.text.orEmpty()) }
+    var backupId by remember(row, current) { mutableStateOf("") }
     when(kind) {
         CatalogKind.COOKIES -> TextButton(onClick={mode=1},enabled=!busy&&AuxiliaryValidation.mac(row.fields["mac-address"])) { Text(stringResource(R.string.aux_cookie_remove)) }
         CatalogKind.BINDINGS -> TextButton(onClick={mode=2},enabled=!busy&&AuxiliaryValidation.binding(row)) { Text(stringResource(R.string.aux_binding_edit)) }
         CatalogKind.PORTAL -> if(AuxiliaryValidation.file(row)) {
             TextButton(onClick={apply(AuxiliaryAction.Backup(row))},enabled=!busy){Text(stringResource(R.string.aux_backup))}
             TextButton(onClick={apply(AuxiliaryAction.ListBackups(row))},enabled=!busy){Text(stringResource(R.string.aux_list_backups))}
-            TextButton(onClick={mode=3},enabled=!busy){Text(stringResource(R.string.aux_replace))}
-            TextButton(onClick={mode=4},enabled=!busy){Text(stringResource(R.string.aux_restore))}
+            TextButton(onClick={apply(AuxiliaryAction.Preview(row))},enabled=!busy){Text(stringResource(R.string.aux_preview))}
+            if(current!=null) {
+                Text(stringResource(R.string.aux_preview_size,current.text.toByteArray(Charsets.UTF_8).size))
+                TextButton(onClick={text=current.text;mode=3},enabled=!busy){Text(stringResource(R.string.aux_replace))}
+                TextButton(onClick={backupId="";mode=4},enabled=!busy&&current.backupIds.isNotEmpty()){Text(stringResource(R.string.aux_restore))}
+            }
         }
         else -> Unit
     }
     if(mode==0) return
-    val valid=when(mode) {1->true;2->AuxiliaryValidation.type(type)&&type!=row.fields["type"];3->AuxiliaryValidation.text(text);4->AuxiliaryValidation.backupId(backupId);else->false}
+    val valid=when(mode) {1->true;2->AuxiliaryValidation.type(type)&&type!=row.fields["type"];3->current!=null&&AuxiliaryValidation.text(text)&&text!=current.text;4->current!=null&&backupId in current.backupIds;else->false}
     fun close(){mode=0;text="";backupId=""}
     AlertDialog(onDismissRequest={close()},title={Text(stringResource(R.string.aux_confirm,router.label,row.title))},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -67,12 +73,14 @@ internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: C
                 }
                 4->{
                     Text(stringResource(R.string.aux_restore_warning))
-                    OutlinedTextField(backupId,{backupId=it.trim()},label={Text(stringResource(R.string.aux_backup_key))},singleLine=true)
+                    current?.backupIds?.forEach { id ->
+                        Row { RadioButton(backupId==id,{backupId=id}); Text(id) }
+                    }
                 }
             }
         }},
         confirmButton={TextButton(enabled=valid&&!busy,onClick={
-            when(mode){1->apply(AuxiliaryAction.RemoveCookie(row));2->apply(AuxiliaryAction.SetBindingType(row,type));3->apply(AuxiliaryAction.Replace(row,text));4->apply(AuxiliaryAction.Restore(row,backupId))}
+            when(mode){1->apply(AuxiliaryAction.RemoveCookie(row));2->apply(AuxiliaryAction.SetBindingType(row,type));3->current?.let { apply(AuxiliaryAction.Replace(row,text,it.digest)) };4->current?.let { apply(AuxiliaryAction.Restore(row,backupId,it.digest)) }}
             close()
         }){Text(stringResource(R.string.hs_apply))}},
         dismissButton={TextButton(onClick={close()}){Text(stringResource(R.string.cancel_action))}})
