@@ -45,7 +45,7 @@ class AuxiliaryEngineTest {
     }
     @Test fun staleBindingNeverWrites() {
         val (e,c)=fixture(Store(),version,ok(fields+mapOf(".id" to "*2","server" to "other","disabled" to "true")))
-        assertEquals(AuxiliaryOutcome.Stale,e.run(AuxiliaryAction.SetBindingType(binding,"blocked")))
+        assertEquals(AuxiliaryOutcome.Stale,e.run(AuxiliaryAction.SetBindingType(binding.copy(fields=fields+("disabled" to "true")),"blocked")))
         assertEquals(2,c.size)
     }
     @Test fun failedBackupBlocksAllFileWrites() {
