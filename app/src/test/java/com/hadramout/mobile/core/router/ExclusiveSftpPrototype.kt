@@ -19,9 +19,7 @@ internal object ExclusiveSftpPrototype {
     private const val OPEN_EXCLUSIVE = 0x02 or 0x08 or 0x20 // WRITE | CREAT | EXCL; never TRUNC
     private class BadPacket: IOException("Unexpected SFTP response")
 
-    fun eligible(path: String, size: Int): Boolean = size in 1..PortalDownload.MAX_BYTES &&
-        SftpPolicy.path(path) &&
-        Regex("hadramout-[a-z0-9][a-z0-9_-]{0,63}\\.(?:png|jpg|jpeg|gif|webp|ico|woff|woff2|ttf)").matches(path.substringAfterLast('/'))
+    fun eligible(path: String, size: Int): Boolean = PortalBinaryPolicy.eligible(path,size)
 
     fun create(input: InputStream,output: OutputStream,path: String,bytes: ByteArray): Result =
         transfer(input,output,path,bytes,false)

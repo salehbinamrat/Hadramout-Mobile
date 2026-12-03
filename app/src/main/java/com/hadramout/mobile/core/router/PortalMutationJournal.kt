@@ -1,8 +1,10 @@
 package com.hadramout.mobile.core.router
 
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-internal enum class PortalOperation { Create, Recreate, Replace, Restore, Remove }
+internal enum class PortalOperation { Create, Recreate, Replace, Restore, Remove, BinaryCreate }
 internal enum class PortalMutationState { Pending, Uncertain, Verified, Refused, Reviewed }
 internal data class PortalMutationEntry(val id:String,val operation:PortalOperation,val state:PortalMutationState,val startedAt:Long)
 internal sealed interface JournalRead {
@@ -26,8 +28,10 @@ internal sealed interface JournalStart {
 internal class PortalMutationJournal(private val store:PortalJournalStore,private val clock:()->Long=System::currentTimeMillis) {
     companion object {
         private val lock=Any()
-        fun pathValid(path:String)=path.length in 1..512 && PortalPath.directory(path)==path &&
+        private val active=mutableSetOf<String>()
+        private fun textPath(path:String)=path.length in 1..512 && PortalPath.directory(path)==path &&
             path.contains('/') && path.substringAfterLast('.').lowercase() in setOf("html","htm","css","js","json","txt")
+        fun pathValid(path:String)=textPath(path) || PortalBinaryPolicy.path(path)
         fun key(endpoint:RouterEndpoint,path:String)=PortalDownload.sha((endpoint.binding()+"\n"+path.lowercase(java.util.Locale.ROOT)).toByteArray(Charsets.UTF_8))
         fun blocked(entry:PortalMutationEntry)=entry.state in setOf(PortalMutationState.Pending,PortalMutationState.Uncertain)
     }
@@ -50,9 +54,37 @@ internal class PortalMutationJournal(private val store:PortalJournalStore,privat
         }
         store.write(key,expected.copy(state=state))
     }
+    /** Shared guard for existing text mutations and the test-only binary transport.
+     * Keep active ownership until the operation exits, even during cancellation.
+     * A manual review cannot clear an actively executing operation.
+     */
+    suspend fun guarded(endpoint:RouterEndpoint,path:String,operation:PortalOperation,
+                        execute:suspend ()->AuxiliaryOutcome):AuxiliaryOutcome=withContext(Dispatchers.IO) {
+        if(!(if(operation==PortalOperation.BinaryCreate) PortalBinaryPolicy.path(path) else textPath(path)))
+            return@withContext AuxiliaryOutcome.Invalid
+        val key=key(endpoint,path)
+        val entry=synchronized(lock) {
+            if(key in active) return@withContext AuxiliaryOutcome.JournalFailed
+            when(val started=begin(key,operation)) {
+                JournalStart.Failed -> return@withContext AuxiliaryOutcome.JournalFailed
+                is JournalStart.Blocked -> return@withContext AuxiliaryOutcome.JournalBlocked(path,started.entry)
+                is JournalStart.Ready -> {
+                    active.add(key)
+                    started.entry
+                }
+            }
+        }
+        try {
+            val outcome=execute()
+            if(finish(key,entry,outcome)) outcome else AuxiliaryOutcome.JournalFailed
+        } finally {
+            synchronized(lock){active.remove(key)}
+        }
+    }
+
     fun review(key:String,id:String):Boolean=synchronized(lock) {
         val entry=(store.read(key) as? JournalRead.Present)?.entry ?: return@synchronized false
-        if(entry.id!=id || !blocked(entry)) return@synchronized false
+        if(key in active || entry.id!=id || !blocked(entry)) return@synchronized false
         store.write(key,entry.copy(state=PortalMutationState.Reviewed))
     }
 }

@@ -44,6 +44,7 @@ internal fun PortalJournalPanel(router:RouterRecord,outcome:AuxiliaryOutcome?,bu
                 PortalOperation.Replace -> R.string.portal_journal_replace
                 PortalOperation.Restore -> R.string.portal_journal_restore
                 PortalOperation.Remove -> R.string.portal_journal_remove
+                PortalOperation.BinaryCreate -> R.string.portal_journal_binary_create
             }
             Text(stringResource(operation))
             Text(stringResource(state))

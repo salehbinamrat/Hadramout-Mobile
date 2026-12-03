@@ -75,4 +75,53 @@ class PortalMutationJournalTest {
         assertNull(AuxiliaryAction.Download(row).portalMutation())
         assertNull(AuxiliaryAction.Backup(row).portalMutation())
     }
+
+    private fun endpoint()=RouterEndpoint(UUID.randomUUID(),UUID.randomUUID(),"router.local",8729)
+    private val binary="flash/hotspot/hadramout-logo.png"
+    @Test fun sharedGuardRecordsPendingBeforeExecutionAndBlocksUncertainReplay()=kotlinx.coroutines.runBlocking {
+        val store=Memory()
+        val journal=PortalMutationJournal(store){1L}
+        val endpoint=endpoint()
+        val key=PortalMutationJournal.key(endpoint,binary)
+        var calls=0
+        assertEquals(AuxiliaryOutcome.Unknown,journal.guarded(endpoint,binary,PortalOperation.BinaryCreate){
+            calls++
+            val entry=(journal.inspect(key) as JournalRead.Present).entry
+            assertEquals(PortalMutationState.Pending,entry.state)
+            assertFalse(journal.review(key,entry.id))
+            AuxiliaryOutcome.Unknown
+        })
+        val restarted=PortalMutationJournal(store)
+        assertTrue(restarted.guarded(endpoint,binary,PortalOperation.BinaryCreate){calls++;AuxiliaryOutcome.Verified} is AuxiliaryOutcome.JournalBlocked)
+        assertEquals(1,calls)
+    }
+    @Test fun sharedGuardNeverExecutesIfStorageFailsOrPathIsWrong()=kotlinx.coroutines.runBlocking {
+        val store=Memory()
+        val journal=PortalMutationJournal(store){1L}
+        val endpoint=endpoint()
+        var calls=0
+        store.writeFails=true
+        assertEquals(AuxiliaryOutcome.JournalFailed,journal.guarded(endpoint,binary,PortalOperation.BinaryCreate){calls++;AuxiliaryOutcome.Verified})
+        store.writeFails=false
+        for(path in listOf("flash/hotspot/logo.png","flash/hotspot/hadramout-auto.rsc","flash/hotspot/../hadramout-logo.png","flash/hotspot/hadramout-*.png")){
+            assertEquals(AuxiliaryOutcome.Invalid,journal.guarded(endpoint,path,PortalOperation.BinaryCreate){calls++;AuxiliaryOutcome.Verified})
+        }
+        assertEquals(AuxiliaryOutcome.Invalid,journal.guarded(endpoint,binary,PortalOperation.Replace){calls++;AuxiliaryOutcome.Verified})
+        assertEquals(0,calls)
+    }
+    @Test fun sharedGuardCancellationLeavesPendingAndReleasesOnlyActiveOwnership()=kotlinx.coroutines.runBlocking {
+        val store=Memory()
+        val journal=PortalMutationJournal(store){1L}
+        val endpoint=endpoint()
+        val key=PortalMutationJournal.key(endpoint,binary)
+        try {
+            journal.guarded(endpoint,binary,PortalOperation.BinaryCreate){throw kotlinx.coroutines.CancellationException("fixture")}
+            fail("cancellation swallowed")
+        } catch(_:kotlinx.coroutines.CancellationException) { }
+        val entry=(journal.inspect(key) as JournalRead.Present).entry
+        assertEquals(PortalMutationState.Pending,entry.state)
+        assertTrue(journal.guarded(endpoint,binary,PortalOperation.BinaryCreate){error("must not execute")} is AuxiliaryOutcome.JournalBlocked)
+        assertTrue(journal.review(key,entry.id))
+        assertEquals(AuxiliaryOutcome.Verified,journal.guarded(endpoint,binary,PortalOperation.BinaryCreate){AuxiliaryOutcome.Verified})
+    }
 }
