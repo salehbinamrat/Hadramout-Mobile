@@ -71,6 +71,48 @@ internal class RouterReadSession(
         }
     }
 
+    /** Narrow raw data path for /file/read. All other commands remain strict UTF-8.
+     * At most one data field and one terminal reply; no arbitrary raw command.
+     * Unknown reply shapes retire the session instead of returning partial bytes.
+     */
+    @Synchronized
+    internal fun fileChunk(path: String, offset: Int, count: Int): ByteArray? {
+        if (closed || !PortalDownload.validPath(path) || offset !in 0 until PortalDownload.MAX_BYTES ||
+            count !in 1..PortalDownload.CHUNK_BYTES || offset + count > PortalDownload.MAX_BYTES) return null
+        fun invalid(): ByteArray? { close(); return null }
+        val prefix = "=data=".toByteArray(Charsets.UTF_8)
+        fun data(words: List<ByteArray>): ByteArray? {
+            val word=words.singleOrNull() ?: return null
+            if(word.size < prefix.size || !word.copyOfRange(0,prefix.size).contentEquals(prefix)) return null
+            return word.copyOfRange(prefix.size,word.size)
+        }
+        return try {
+            codec.writeSentence(output,listOf("/file/read","=file=$path","=offset=$offset","=chunk-size=$count"))
+            var payload: ByteArray? = null
+            repeat(2) {
+                val words=codec.readRawSentence(input)
+                if(words.isEmpty()) return invalid()
+                when(codec.decodeWord(words.first())) {
+                    "!re" -> {
+                        if(payload!=null) return invalid()
+                        payload=data(words.drop(1)) ?: return invalid()
+                        if(payload?.size!=count) return invalid()
+                    }
+                    "!done" -> {
+                        if(words.size>1) {
+                            if(payload!=null) return invalid()
+                            payload=data(words.drop(1)) ?: return invalid()
+                        }
+                        val complete=payload ?: return invalid()
+                        return if(complete.size==count) complete else invalid()
+                    }
+                    else -> return invalid()
+                }
+            }
+            invalid()
+        } catch(_: IOException) { invalid() }
+    }
+
     private fun attributes(words: List<String>): Map<String, String>? {
         val values = linkedMapOf<String, String>()
         for (word in words) {

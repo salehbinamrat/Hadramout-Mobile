@@ -35,9 +35,18 @@ internal class RouterCodec(
         output.flush()
     }
 
-    fun readSentence(input: InputStream): List<String> {
+    fun readSentence(input: InputStream): List<String> = readRawSentence(input).map(::decodeWord)
+
+    internal fun decodeWord(bytes: ByteArray): String = try {
+        Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
+    } catch (_: java.nio.charset.CharacterCodingException) {
+        throw ProtocolException()
+    }
+
+    internal fun readRawSentence(input: InputStream): List<ByteArray> {
         val data = DataInputStream(input)
-        val words = ArrayList<String>()
+        val words = ArrayList<ByteArray>()
         var total = 0L
         while (true) {
             val length = readLength(data)
@@ -47,13 +56,7 @@ internal class RouterCodec(
             total += length
             val bytes = ByteArray(length.toInt())
             data.readFully(bytes)
-            val word = try {
-                Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
-            } catch (_: java.nio.charset.CharacterCodingException) {
-                throw ProtocolException()
-            }
-            words.add(word)
+            words.add(bytes)
         }
     }
 

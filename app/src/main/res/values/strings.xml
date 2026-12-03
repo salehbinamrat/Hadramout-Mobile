@@ -187,4 +187,10 @@
     <string name="portal_remove">Delete auxiliary file</string>
     <string name="portal_remove_warning">Delete this auxiliary text file after verified encrypted backup. Check that no page references it. Standard page names are blocked. Save the returned backup ID for recreation.</string>
     <string name="portal_removed">Deleted and verified. Backup ID: %1$s</string>
+    <string name="portal_download">Read and verify file for download</string>
+    <string name="portal_download_ready">Verified two reads: %1$s (%2$d bytes)</string>
+    <string name="portal_save_download">Save file to phone</string>
+    <string name="portal_save_warning">This exports the original bytes without encryption to your chosen document provider. Files may contain sensitive information. Keep the destination private. No router changes.</string>
+    <string name="portal_saved_verified">Saved and verified by reading the destination.</string>
+    <string name="portal_save_unverified">Save failed or could not be verified. A partial local file may remain; inspect it before use.</string>
 </resources>

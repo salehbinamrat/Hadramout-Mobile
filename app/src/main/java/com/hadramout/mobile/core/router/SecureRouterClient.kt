@@ -47,7 +47,7 @@ internal class SecureRouterClient(
         connect(endpoint, credentials) { ConnectionResult.Hotspot(HotspotEngine(it::exchange).run(action)) }
 
     suspend fun auxiliary(endpoint: RouterEndpoint, credentials: RouterCredentials, action: AuxiliaryAction, backups: PortalBackups): ConnectionResult =
-        connect(endpoint, credentials) { ConnectionResult.Auxiliary(AuxiliaryEngine(it::exchange,backups).run(action)) }
+        connect(endpoint, credentials) { ConnectionResult.Auxiliary(AuxiliaryEngine(it::exchange,backups,it::fileChunk).run(action)) }
 
     private suspend fun connect(endpoint: RouterEndpoint, credentials: RouterCredentials, operation: (RouterReadSession) -> ConnectionResult): ConnectionResult =
         withTimeoutOrNull(totalTimeoutMs) {

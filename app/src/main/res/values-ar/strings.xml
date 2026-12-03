@@ -187,4 +187,10 @@
     <string name="portal_remove">حذف الملف الإضافي</string>
     <string name="portal_remove_warning">حذف هذا الملف الإضافي بعد نسخة مشفرة متحققة. تأكد من عدم وجود صفحة تعتمد عليه. أسماء الصفحات الأساسية محظورة. احتفظ بمعرف النسخة لإعادة الإنشاء.</string>
     <string name="portal_removed">تم الحذف والتحقق. معرف النسخة الاحتياطية: %1$s</string>
+    <string name="portal_download">قراءة الملف والتحقق للتنزيل</string>
+    <string name="portal_download_ready">تطابقت قراءتان: %1$s (%2$d بايت)</string>
+    <string name="portal_save_download">حفظ الملف على الهاتف</string>
+    <string name="portal_save_warning">يصدّر هذا الملف الأصلي دون تشفير إلى مزود المستندات الذي تختاره. قد يحتوي الملف على معلومات حساسة؛ احفظه في مكان خاص. لا تعديل على الراوتر.</string>
+    <string name="portal_saved_verified">تم الحفظ والتحقق بإعادة قراءة الوجهة.</string>
+    <string name="portal_save_unverified">فشل الحفظ أو تعذر التحقق منه. قد يبقى ملف محلي جزئي؛ افحصه قبل الاستخدام.</string>
 </resources>
