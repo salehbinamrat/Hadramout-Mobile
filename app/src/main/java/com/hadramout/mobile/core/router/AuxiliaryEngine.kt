@@ -46,6 +46,7 @@ internal sealed interface AuxiliaryOutcome {
         val digest=PortalDownload.sha(data)
         fun write(output: java.io.OutputStream) { output.write(data); output.flush() }
         fun matches(input: java.io.InputStream)=PortalDownload.matches(input,data)
+        fun compare(input: java.io.InputStream)=PortalDownload.compare(input,data)
         override fun toString()="Downloaded([REDACTED])"
     }
     class Previewed(val row: CatalogRow, val text: String, val digest: String, val backupIds: List<String>, val maxBytes: Int): AuxiliaryOutcome {

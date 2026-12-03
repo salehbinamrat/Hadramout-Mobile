@@ -199,4 +199,11 @@
     <string name="sftp_warning">قراءة فقط دون كتابة على الراوتر. أدخل بصمة SHA256 لمفتاح خادم SSH من مصدر مستقل موثوق، وليس من اتصال غير موثوق. تستخدم بيانات الدخول المحفوظة بعد تحقق مفتاح SSH فقط. يجب أن يطابق الملف قائمة API المشفرة قبل النقل وبعده.</string>
     <string name="sftp_port">منفذ SSH</string>
     <string name="sftp_pin">بصمة SHA256: الموثوقة</string>
+    <string name="portal_compare_local">مقارنة بالملف الأصلي على الهاتف</string>
+    <string name="portal_compare_exact">تطابق جميع البايتات مع النسخة المقروءة من الراوتر.</string>
+    <string name="portal_compare_local_shorter">الملف المحلي أقصر ويطابق بداية النسخة المقروءة من الراوتر.</string>
+    <string name="portal_compare_local_longer">النسخة المقروءة من الراوتر أقصر وتطابق بداية الملف المحلي. قد يكون النقل غير مكتمل.</string>
+    <string name="portal_compare_different">المحتوى مختلف، ولا يوجد تطابق كامل في الجزء المشترك.</string>
+    <string name="portal_compare_unavailable">تعذر إكمال المقارنة.</string>
+    <string name="portal_compare_notice">المقارنة للقراءة فقط وتستخدم النسخة المقروءة سابقاً، وليس قراءة حية جديدة. لا تحدد سبب الاختلاف ولا تسمح باستئناف الرفع تلقائياً.</string>
 </resources>

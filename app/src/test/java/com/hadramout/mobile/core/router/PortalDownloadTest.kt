@@ -73,4 +73,40 @@ class PortalDownloadTest {
         val malformed=sentence("!done".toByteArray(),"=unexpected=x".toByteArray())
         assertNull(RouterReadSession(ByteArrayInputStream(malformed),ByteArrayOutputStream()).fileChunk(path,0,1))
     }
+
+    @Test fun comparisonDistinguishesExactMatchingPrefixesAndDifferentBytes() {
+        val expected=byteArrayOf(0,-1,3)
+        fun compare(local:ByteArray)=PortalDownload.compare(ByteArrayInputStream(local),expected)
+        assertEquals(PortalDownload.Comparison.Exact,compare(expected))
+        assertEquals(PortalDownload.Comparison.LocalShorter,compare(byteArrayOf(0,-1)))
+        assertEquals(PortalDownload.Comparison.LocalLonger,compare(expected+byteArrayOf(4)))
+        assertEquals(PortalDownload.Comparison.Different,compare(byteArrayOf(1)))
+        assertEquals(PortalDownload.Comparison.Different,compare(byteArrayOf(1,-1,3,4)))
+        assertEquals(PortalDownload.Comparison.Different,compare(byteArrayOf(0,-1,4)))
+    }
+    @Test fun comparisonNeverReadsBeyondExpectedLengthPlusOne() {
+        val source=ByteArrayInputStream(ByteArray(20000){5})
+        val expected=ByteArray(5000){5}
+        assertEquals(PortalDownload.Comparison.LocalLonger,PortalDownload.compare(source,expected))
+        assertEquals(14999,source.available())
+    }
+    @Test fun comparisonRejectsNonProgressAndIoFailure() {
+        val stalled=object:java.io.InputStream(){
+            override fun read()=0
+            override fun read(b:ByteArray,off:Int,len:Int)=0
+        }
+        val failed=object:java.io.InputStream(){
+            override fun read():Int=throw java.io.IOException("fixture")
+        }
+        assertEquals(PortalDownload.Comparison.Unavailable,PortalDownload.compare(stalled,byteArrayOf(1)))
+        assertEquals(PortalDownload.Comparison.Unavailable,PortalDownload.compare(failed,byteArrayOf(1)))
+        assertEquals(PortalDownload.Comparison.Unavailable,PortalDownload.compare(ByteArrayInputStream(byteArrayOf()),byteArrayOf()))
+    }
+    @Test fun downloadedSnapshotIsIndependentOfCallerBuffer() {
+        val original=byteArrayOf(1,2,3)
+        val downloaded=AuxiliaryOutcome.Downloaded(path,original)
+        original[0]=9
+        assertEquals(PortalDownload.Comparison.Exact,downloaded.compare(ByteArrayInputStream(byteArrayOf(1,2,3))))
+        assertEquals(PortalDownload.Comparison.Different,downloaded.compare(ByteArrayInputStream(original)))
+    }
 }

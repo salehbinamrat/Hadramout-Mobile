@@ -74,4 +74,42 @@ class AuthenticatedSftpLabTest {
         val good=connect(lab,lab.pin)
         try { assertTrue(good.isConnected) } finally { good.disconnect() }
     }
+
+    @Test(timeout=30000) fun productionSftpReaderVerifiesRealBinaryAndRejectsWrongSize() {
+        val lab=lab()
+        val dir=java.nio.file.Files.createTempDirectory("hadramout-reader-").toFile()
+        val bytes=ByteArray(65539){(it%256).toByte()}
+        val file=File(dir,"hadramout-logo.png")
+        file.writeBytes(bytes)
+        val row=CatalogRow("*1",file.absolutePath.removePrefix("/"),mapOf("size" to bytes.size.toString(),"type" to "png file"))
+        val session=connect(lab,lab.pin)
+        try {
+            val outcome=PinnedSftpClient.readAuthenticated(session,row) as AuxiliaryOutcome.Downloaded
+            assertEquals(PortalDownload.sha(bytes),outcome.digest)
+            assertTrue(outcome.matches(java.io.ByteArrayInputStream(bytes)))
+            assertEquals(AuxiliaryOutcome.Stale,PinnedSftpClient.readAuthenticated(session,row.copy(fields=row.fields+("size" to "3"))))
+        } finally { session.disconnect();assertTrue(dir.deleteRecursively()) }
+    }
+    @Test(timeout=30000) fun productionSftpReaderRejectsSymbolicFileAndParent() {
+        val lab=lab()
+        val dir=java.nio.file.Files.createTempDirectory("hadramout-symlink-").toFile()
+        val actual=File(dir,"actual");assertTrue(actual.mkdir())
+        val file=File(actual,"hadramout-logo.png");file.writeBytes(byteArrayOf(1,2,3))
+        val link=File(dir,"hadramout-link.png")
+        java.nio.file.Files.createSymbolicLink(link.toPath(),file.toPath())
+        val parentLink=File(dir,"linked")
+        java.nio.file.Files.createSymbolicLink(parentLink.toPath(),actual.toPath())
+        val session=connect(lab,lab.pin)
+        try {
+            for(target in listOf(link,File(parentLink,file.name))) {
+                val row=CatalogRow("*1",target.absolutePath.removePrefix("/"),mapOf("size" to "3","type" to "png file"))
+                assertEquals(AuxiliaryOutcome.Stale,PinnedSftpClient.readAuthenticated(session,row))
+            }
+        } finally {
+            session.disconnect()
+            java.nio.file.Files.deleteIfExists(link.toPath())
+            java.nio.file.Files.deleteIfExists(parentLink.toPath())
+            assertTrue(dir.deleteRecursively())
+        }
+    }
 }

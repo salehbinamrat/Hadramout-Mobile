@@ -71,30 +71,39 @@ internal object PinnedSftpClient {
             session.setPassword(password)
             session.connect(5000)
             session.timeout=5000
-            val channel=session.openChannel("sftp") as ChannelSftp
-            try {
-                channel.connect(5000)
-                val path="/"+row.title
-                val size=row.fields.getValue("size").toInt()
-                fun valid(): Boolean {
-                    var prefix=""
-                    val segments=row.title.split('/')
-                    for(part in segments.dropLast(1)) {
-                        prefix+="/$part"
-                        val attr=channel.lstat(prefix)
-                        if(!attr.isDir || attr.isLink) return false
-                    }
-                    val attr=channel.lstat(path)
-                    return attr.isReg && !attr.isLink && attr.size==size.toLong()
-                }
-                if(!valid()) return AuxiliaryOutcome.Stale
-                val first=channel.get(path).use { SftpPolicy.exact(it,size) } ?: return AuxiliaryOutcome.Unavailable
-                if(!valid()) return AuxiliaryOutcome.Stale
-                val second=channel.get(path).use { SftpPolicy.exact(it,size) } ?: return AuxiliaryOutcome.Unavailable
-                if(!valid()) return AuxiliaryOutcome.Stale
-                val verified=SftpPolicy.verified(first,second,size) ?: return AuxiliaryOutcome.Stale
-                return AuxiliaryOutcome.Downloaded(row.title,verified)
-            } finally { channel.disconnect() }
+            return readAuthenticated(session,row)
         } finally { password.fill(0);session.disconnect() }
+    }
+
+    // Used by the production password session and by the authenticated loopback lab.
+    // Repository must separately verify API catalog scope before and after this call.
+    internal fun readAuthenticated(session: com.jcraft.jsch.Session,row: CatalogRow): AuxiliaryOutcome {
+        if(!session.isConnected || !PortalDownload.eligible(row) || !SftpPolicy.path(row.title)) return AuxiliaryOutcome.Invalid
+        val channel=session.openChannel("sftp") as ChannelSftp
+        try {
+            channel.connect(5000)
+            val path="/"+row.title
+            val size=row.fields.getValue("size").toInt()
+            fun metadata(): Pair<Int,Int>? {
+                var prefix=""
+                for(part in row.title.split('/').dropLast(1)) {
+                    prefix+="/$part"
+                    val attr=channel.lstat(prefix)
+                    if(!attr.isDir || attr.isLink) return null
+                }
+                val attr=channel.lstat(path)
+                if(!attr.isReg || attr.isLink || attr.size!=size.toLong()) return null
+                return attr.getMTime() to attr.getPermissions()
+            }
+            val before=metadata() ?: return AuxiliaryOutcome.Stale
+            val first=channel.get(path).use { SftpPolicy.exact(it,size) } ?: return AuxiliaryOutcome.Unavailable
+            if(metadata()!=before) return AuxiliaryOutcome.Stale
+            val second=channel.get(path).use { SftpPolicy.exact(it,size) } ?: return AuxiliaryOutcome.Unavailable
+            if(metadata()!=before) return AuxiliaryOutcome.Stale
+            val verified=SftpPolicy.verified(first,second,size) ?: return AuxiliaryOutcome.Stale
+            return AuxiliaryOutcome.Downloaded(row.title,verified)
+        } catch(_: com.jcraft.jsch.SftpException) {
+            return AuxiliaryOutcome.Unavailable
+        } finally { channel.disconnect() }
     }
 }
