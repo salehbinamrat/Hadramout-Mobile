@@ -219,4 +219,29 @@ class AuxiliaryEngineTest {
         assertEquals(AuxiliaryOutcome.Verified,e.run(AuxiliaryAction.EditBinding(row,"192.168.1.2",mac,"hotspot1","")))
         assertTrue(c[3].contains("=to-address="))
     }
+
+    @Test fun modernLargePreviewAndReplacementRemainBackupGated() {
+        val modern=ReadResult.Success(listOf(mapOf("version" to "7.26 (stable)")))
+        val old="a".repeat(8192)
+        val next="ب".repeat(10000)
+        val store=Store()
+        val (preview,_)=fixture(store,modern,dirs,metadata(old),content(old))
+        val shown=preview.run(AuxiliaryAction.Preview(file)) as AuxiliaryOutcome.Previewed
+        assertEquals(49152,shown.maxBytes)
+        assertEquals(old,shown.text)
+        val (replace,calls)=fixture(store,modern,dirs,metadata(old),content(old),dirs,metadata(old),content(old),ok(),dirs,metadata(next),content(next))
+        val result=replace.run(AuxiliaryAction.Replace(file,next,shown.digest)) as AuxiliaryOutcome.FileVerified
+        assertEquals(old,store.data[result.backupId])
+        assertEquals(1,calls.count{it.first()=="/file/set"})
+    }
+    @Test fun legacyRejectsLargerTextBeforeAnyWriteOrBackup() {
+        val store=Store()
+        val (e,c)=fixture(store,version)
+        assertEquals(AuxiliaryOutcome.Invalid,e.run(AuxiliaryAction.Replace(file,"a".repeat(4097),AuxiliaryValidation.digest("old"))))
+        assertTrue(store.data.isEmpty())
+        assertEquals(1,c.size)
+        val (preview,reads)=fixture(store,version,dirs,metadata("a".repeat(4097)))
+        assertEquals(AuxiliaryOutcome.Unavailable,preview.run(AuxiliaryAction.Preview(file)))
+        assertTrue(reads.all{it.first().endsWith("/print")})
+    }
 }
