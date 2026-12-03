@@ -106,7 +106,7 @@ class ExclusiveSftpPrototypeTest {
             val original=ByteArray(32771){(it%251).toByte()}
             fun attempt(bytes:ByteArray):ExclusiveSftpPrototype.Result {
                 val process=ProcessBuilder(server.absolutePath,"-d",dir.absolutePath)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+                    .redirectError(File(dir,"sftp-stderr.log")).start()
                 try {
                     return ExclusiveSftpPrototype.create(process.inputStream,process.outputStream,path,bytes)
                 } finally {
