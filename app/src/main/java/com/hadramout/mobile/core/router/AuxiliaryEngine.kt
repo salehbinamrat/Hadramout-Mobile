@@ -7,6 +7,9 @@ import java.security.MessageDigest
 
 internal sealed interface AuxiliaryAction {
     data class RemoveCookie(val row: CatalogRow): AuxiliaryAction
+    data class AddBinding(val address: String, val mac: String, val server: String): AuxiliaryAction
+    data class SetBindingEnabled(val row: CatalogRow, val enabled: Boolean): AuxiliaryAction
+    data class RemoveBinding(val row: CatalogRow): AuxiliaryAction
     data class SetBindingType(val row: CatalogRow, val type: String): AuxiliaryAction
     data class Backup(val row: CatalogRow): AuxiliaryAction
     data class ListBackups(val row: CatalogRow): AuxiliaryAction
@@ -45,6 +48,11 @@ internal object AuxiliaryValidation {
         val parts = s.split('.')
         return parts.size == 4 && parts.all { it.length in 1..3 && it.all { c -> c in '0'..'9' } && (it.toIntOrNull() ?: -1) in 0..255 && (it.length == 1 || !it.startsWith('0')) } && s != "0.0.0.0" && s != "255.255.255.255"
     }
+    fun server(value: String?) = value != null && value.length in 1..80 && value == value.trim() &&
+        value.none { it.isISOControl() } && !value.equals("all",true)
+    fun addBinding(address: String, mac: String, server: String) = ipv4(address) && !address.contains('/') &&
+        mac(mac) && server(server) && (mac.substring(0,2).toInt(16) and 1)==0
+    fun disabled(value: String?) = when(value) { "true","yes" -> true; "false","no" -> false; else -> null }
     fun binding(row: CatalogRow) = HotspotValidation.id(row.id) && mac(row.fields["mac-address"]) &&
         ipv4(row.fields["address"]) && type(row.fields["type"].orEmpty()) &&
         row.fields["dynamic"] in setOf("false","no") && row.fields["disabled"] in setOf("false","no","true","yes") &&
@@ -72,6 +80,9 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
         if (RouterOsVersion.classify(version) !in listOf(RouterOsFamily.MODERN_V6,RouterOsFamily.V7)) return AuxiliaryOutcome.Unavailable
         return when(action) {
             is AuxiliaryAction.RemoveCookie -> removeCookie(action.row)
+            is AuxiliaryAction.AddBinding -> addBinding(action)
+            is AuxiliaryAction.SetBindingEnabled -> changeBindingEnabled(action.row,action.enabled)
+            is AuxiliaryAction.RemoveBinding -> removeBinding(action.row)
             is AuxiliaryAction.SetBindingType -> binding(action.row, action.type)
             is AuxiliaryAction.Backup -> portal(action.row, null, null, false, null)
             is AuxiliaryAction.ListBackups -> if (AuxiliaryValidation.file(action.row)) AuxiliaryOutcome.Backups(backups.list(action.row.title)) else AuxiliaryOutcome.Invalid
@@ -92,7 +103,7 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
         return if (after.none { it[".id"] == row.id }) AuxiliaryOutcome.Verified else AuxiliaryOutcome.Unknown
     }
     private fun binding(row: CatalogRow, type: String): AuxiliaryOutcome {
-        if (!AuxiliaryValidation.binding(row) || !AuxiliaryValidation.type(type) || type == row.fields["type"]) return AuxiliaryOutcome.Invalid
+        if (!AuxiliaryValidation.binding(row) || !AuxiliaryValidation.type(type) || type == row.fields["type"] || AuxiliaryValidation.disabled(row.fields["disabled"]) != true) return AuxiliaryOutcome.Invalid
         val before = read(ReadCommand.HOTSPOT_BINDINGS) ?: return AuxiliaryOutcome.Unavailable
         val actual = before.singleOrNull { it[".id"] == row.id } ?: return AuxiliaryOutcome.Stale
         val fields = ReadCommand.HOTSPOT_BINDINGS.properties.split(',').filter { it != ".id" }
@@ -101,6 +112,81 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
         val after = read(ReadCommand.HOTSPOT_BINDINGS)?.singleOrNull { it[".id"] == row.id } ?: return AuxiliaryOutcome.Unknown
         return if (fields.all { after[it] == if(it=="type") type else actual[it] }) AuxiliaryOutcome.Verified else AuxiliaryOutcome.Unknown
     }
+    private val bindingFields get() = ReadCommand.HOTSPOT_BINDINGS.properties.split(',').filter { it != ".id" }
+
+    // Conservative collision policy: unknown/wildcard/range rules in the same
+    // server scope (including all) block creation or enabling; never guess precedence.
+    private fun conflicts(rows: List<Map<String,String>>, address: String, mac: String, server: String, except: String? = null): Boolean {
+        return rows.any { r ->
+            if (except != null && r[".id"] == except) false
+            else {
+                val scope = r["server"]
+                if (scope.isNullOrBlank()) true
+                else if (scope != "all" && scope != server) false
+                else {
+                    val ip = r["address"]
+                    val hardware = r["mac-address"]
+                    val translated = r["to-address"]
+                    !AuxiliaryValidation.ipv4(ip) || !AuxiliaryValidation.mac(hardware) ||
+                        (translated != null && translated.isNotEmpty() && translated != "0.0.0.0" && !AuxiliaryValidation.ipv4(translated)) ||
+                        ip?.removeSuffix("/32") == address.removeSuffix("/32") ||
+                        translated?.removeSuffix("/32") == address.removeSuffix("/32") ||
+                        hardware.equals(mac,ignoreCase=true)
+                }
+            }
+        }
+    }
+
+    private fun serverAvailable(server: String): Boolean =
+        read(ReadCommand.HOTSPOT_SERVERS)?.singleOrNull { it["name"]==server }
+            ?.let { AuxiliaryValidation.disabled(it["disabled"])==false } == true
+
+    private fun addBinding(action: AuxiliaryAction.AddBinding): AuxiliaryOutcome {
+        if (!AuxiliaryValidation.addBinding(action.address,action.mac,action.server)) return AuxiliaryOutcome.Invalid
+        if (!serverAvailable(action.server)) return AuxiliaryOutcome.Unavailable
+        val before = read(ReadCommand.HOTSPOT_BINDINGS) ?: return AuxiliaryOutcome.Unavailable
+        if (conflicts(before,action.address,action.mac,action.server)) return AuxiliaryOutcome.Stale
+        // Create disabled regular binding only. Enabling or changing type is a separate confirmed action.
+        if (!write(listOf("/ip/hotspot/ip-binding/add","=address=${action.address}","=mac-address=${action.mac.uppercase()}","=server=${action.server}","=type=regular","=disabled=yes"))) return AuxiliaryOutcome.Unknown
+        val after = read(ReadCommand.HOTSPOT_BINDINGS) ?: return AuxiliaryOutcome.Unknown
+        val ids = before.mapNotNull { it[".id"] }.toSet()
+        val added = after.singleOrNull { r ->
+            val id = r[".id"]
+            id != null && HotspotValidation.id(id) && id !in ids &&
+            r["address"]?.removeSuffix("/32")==action.address &&
+            r["mac-address"].equals(action.mac,ignoreCase=true) && r["server"]==action.server &&
+            r["type"]=="regular" && AuxiliaryValidation.disabled(r["disabled"])==true &&
+            AuxiliaryValidation.disabled(r["dynamic"])==false &&
+            r["to-address"] in setOf(null,"","0.0.0.0")
+        } ?: return AuxiliaryOutcome.Unknown
+        return if (!conflicts(after,action.address,action.mac,action.server,added[".id"])) AuxiliaryOutcome.Verified else AuxiliaryOutcome.Unknown
+    }
+
+    private fun changeBindingEnabled(row: CatalogRow, enabled: Boolean): AuxiliaryOutcome {
+        if (!AuxiliaryValidation.binding(row) || AuxiliaryValidation.disabled(row.fields["disabled"]) == !enabled) return AuxiliaryOutcome.Invalid
+        val before = read(ReadCommand.HOTSPOT_BINDINGS) ?: return AuxiliaryOutcome.Unavailable
+        val actual = before.singleOrNull { it[".id"]==row.id } ?: return AuxiliaryOutcome.Stale
+        if (bindingFields.any { actual[it]!=row.fields[it] }) return AuxiliaryOutcome.Stale
+        if (enabled) {
+            if (!serverAvailable(row.fields.getValue("server"))) return AuxiliaryOutcome.Unavailable
+            if (conflicts(before,row.fields.getValue("address"),row.fields.getValue("mac-address"),row.fields.getValue("server"),row.id)) return AuxiliaryOutcome.Stale
+        }
+        if (!write(listOf("/ip/hotspot/ip-binding/set","=.id=${row.id}","=disabled=${if(enabled) "no" else "yes"}"))) return AuxiliaryOutcome.Unknown
+        val after = read(ReadCommand.HOTSPOT_BINDINGS)?.singleOrNull { it[".id"]==row.id } ?: return AuxiliaryOutcome.Unknown
+        return if (AuxiliaryValidation.disabled(after["disabled"])==!enabled && bindingFields.filter { it!="disabled" }.all { after[it]==actual[it] }) AuxiliaryOutcome.Verified else AuxiliaryOutcome.Unknown
+    }
+
+    private fun removeBinding(row: CatalogRow): AuxiliaryOutcome {
+        // Deletion allowed only after a separate disabling operation and reload.
+        if (!AuxiliaryValidation.binding(row) || AuxiliaryValidation.disabled(row.fields["disabled"])!=true) return AuxiliaryOutcome.Invalid
+        val before = read(ReadCommand.HOTSPOT_BINDINGS) ?: return AuxiliaryOutcome.Unavailable
+        val actual = before.singleOrNull { it[".id"]==row.id } ?: return AuxiliaryOutcome.Stale
+        if (bindingFields.any { actual[it]!=row.fields[it] }) return AuxiliaryOutcome.Stale
+        if (!write(listOf("/ip/hotspot/ip-binding/remove","=.id=${row.id}"))) return AuxiliaryOutcome.Unknown
+        val after = read(ReadCommand.HOTSPOT_BINDINGS) ?: return AuxiliaryOutcome.Unknown
+        return if (after.none { it[".id"]==row.id }) AuxiliaryOutcome.Verified else AuxiliaryOutcome.Unknown
+    }
+
     private data class FileState(val contents: String, val size: Int)
     private fun file(row: CatalogRow): FileState? {
         val dirs = read(ReadCommand.PORTAL_PROFILES)?.flatMap { listOfNotNull(it["html-directory"],it["html-directory-override"]) }

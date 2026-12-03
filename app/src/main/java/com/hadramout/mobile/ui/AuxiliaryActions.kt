@@ -41,7 +41,12 @@ internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: C
     var backupId by remember(row, current) { mutableStateOf("") }
     when(kind) {
         CatalogKind.COOKIES -> TextButton(onClick={mode=1},enabled=!busy&&AuxiliaryValidation.mac(row.fields["mac-address"])) { Text(stringResource(R.string.aux_cookie_remove)) }
-        CatalogKind.BINDINGS -> TextButton(onClick={mode=2},enabled=!busy&&AuxiliaryValidation.binding(row)) { Text(stringResource(R.string.aux_binding_edit)) }
+        CatalogKind.BINDINGS -> if(AuxiliaryValidation.binding(row)) {
+            val disabled = AuxiliaryValidation.disabled(row.fields["disabled"])==true
+            TextButton(onClick={mode=5},enabled=!busy){Text(stringResource(if(disabled) R.string.bind_enable else R.string.bind_disable))}
+            TextButton(onClick={mode=2},enabled=!busy&&disabled){Text(stringResource(R.string.aux_binding_edit))}
+            TextButton(onClick={mode=6},enabled=!busy&&disabled){Text(stringResource(R.string.bind_remove))}
+        }
         CatalogKind.PORTAL -> if(AuxiliaryValidation.file(row)) {
             TextButton(onClick={apply(AuxiliaryAction.Backup(row))},enabled=!busy){Text(stringResource(R.string.aux_backup))}
             TextButton(onClick={apply(AuxiliaryAction.ListBackups(row))},enabled=!busy){Text(stringResource(R.string.aux_list_backups))}
@@ -55,7 +60,7 @@ internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: C
         else -> Unit
     }
     if(mode==0) return
-    val valid=when(mode) {1->true;2->AuxiliaryValidation.type(type)&&type!=row.fields["type"];3->current!=null&&AuxiliaryValidation.text(text)&&text!=current.text;4->current!=null&&backupId in current.backupIds;else->false}
+    val valid=when(mode) {1->true;2->AuxiliaryValidation.type(type)&&type!=row.fields["type"];3->current!=null&&AuxiliaryValidation.text(text)&&text!=current.text;4->current!=null&&backupId in current.backupIds;5->AuxiliaryValidation.binding(row);6->AuxiliaryValidation.binding(row)&&AuxiliaryValidation.disabled(row.fields["disabled"])==true;else->false}
     fun close(){mode=0;text="";backupId=""}
     AlertDialog(onDismissRequest={close()},title={Text(stringResource(R.string.aux_confirm,router.label,row.title))},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -71,6 +76,8 @@ internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: C
                     Text(stringResource(R.string.aux_replace_warning))
                     OutlinedTextField(text,{if(it.length<=4096)text=it},label={Text(stringResource(R.string.aux_new_text))},modifier=Modifier.fillMaxWidth(),minLines=5)
                 }
+                5->Text(stringResource(if(AuxiliaryValidation.disabled(row.fields["disabled"])==true) R.string.bind_enable_warning else R.string.bind_disable_warning))
+                6->Text(stringResource(R.string.bind_remove_warning))
                 4->{
                     Text(stringResource(R.string.aux_restore_warning))
                     current?.backupIds?.forEach { id ->
@@ -80,7 +87,7 @@ internal fun AuxiliaryRowActions(router: RouterRecord, kind: CatalogKind, row: C
             }
         }},
         confirmButton={TextButton(enabled=valid&&!busy,onClick={
-            when(mode){1->apply(AuxiliaryAction.RemoveCookie(row));2->apply(AuxiliaryAction.SetBindingType(row,type));3->current?.let { apply(AuxiliaryAction.Replace(row,text,it.digest)) };4->current?.let { apply(AuxiliaryAction.Restore(row,backupId,it.digest)) }}
+            when(mode){1->apply(AuxiliaryAction.RemoveCookie(row));2->apply(AuxiliaryAction.SetBindingType(row,type));3->current?.let { apply(AuxiliaryAction.Replace(row,text,it.digest)) };4->current?.let { apply(AuxiliaryAction.Restore(row,backupId,it.digest)) };5->apply(AuxiliaryAction.SetBindingEnabled(row,AuxiliaryValidation.disabled(row.fields["disabled"])==true));6->apply(AuxiliaryAction.RemoveBinding(row))}
             close()
         }){Text(stringResource(R.string.hs_apply))}},
         dismissButton={TextButton(onClick={close()}){Text(stringResource(R.string.cancel_action))}})

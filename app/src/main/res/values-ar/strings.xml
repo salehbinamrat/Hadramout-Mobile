@@ -165,4 +165,13 @@
     <string name="aux_preview">قراءة الملف الحالي</string>
     <string name="aux_preview_ready">تمت قراءة الملف الحالي. عدّل أو استعد من صف الملف؛ أعد القراءة إذا تغير.</string>
     <string name="aux_preview_size">المعاينة المتحققة: %1$d بايت</string>
+    <string name="bind_create">إنشاء ربط معطل</string>
+    <string name="bind_create_on">إنشاء ربط على %1$s</string>
+    <string name="bind_create_warning">الربط الجديد عادي ومعطل. أدخل عنوان IPv4 واحداً وعنوان MAC أحادي الإرسال واسم خادم الهوتسبوت المفعّل بدقة. أعد التحميل قبل التفعيل.</string>
+    <string name="bind_enable">تفعيل الربط</string>
+    <string name="bind_disable">تعطيل الربط</string>
+    <string name="bind_remove">حذف الربط المعطل</string>
+    <string name="bind_enable_warning">تفعيل القاعدة يؤثر على الوصول بحسب نوعها الحالي. تأكد من الهدف واختبر وصول العميل.</string>
+    <string name="bind_disable_warning">تعطيل هذه القاعدة قد يغير وصول العميل أو ترجمة عنوانه.</string>
+    <string name="bind_remove_warning">حذف هذه القاعدة المعطلة فقط. أعد التحميل للتحقق؛ لا تتم إعادة الإنشاء تلقائياً.</string>
 </resources>

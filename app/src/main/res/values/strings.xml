@@ -165,4 +165,13 @@
     <string name="aux_preview">Read current file</string>
     <string name="aux_preview_ready">Current file read. Edit or restore from its row; reload if the file changes.</string>
     <string name="aux_preview_size">Verified preview: %1$d bytes</string>
+    <string name="bind_create">Create disabled binding</string>
+    <string name="bind_create_on">Create binding on %1$s</string>
+    <string name="bind_create_warning">New binding is regular and disabled. Enter one IPv4 address, unicast MAC and exact enabled Hotspot server name. Reload before enabling.</string>
+    <string name="bind_enable">Enable binding</string>
+    <string name="bind_disable">Disable binding</string>
+    <string name="bind_remove">Delete disabled binding</string>
+    <string name="bind_enable_warning">Enabling this rule affects access according to its current type. Confirm the target and check client access.</string>
+    <string name="bind_disable_warning">Disabling this rule may change client access or address translation.</string>
+    <string name="bind_remove_warning">Delete only this disabled rule. Reload to verify; no automatic recreation.</string>
 </resources>

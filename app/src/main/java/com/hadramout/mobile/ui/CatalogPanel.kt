@@ -36,6 +36,7 @@ internal fun CatalogPanel(router: RouterRecord, result: CatalogResult?, auxiliar
             is CatalogResult.Ready -> {
                 Text(stringResource(catalogTitle(result.kind)),style=MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.catalog_version,result.version))
+                if(result.kind==CatalogKind.BINDINGS) BindingCreate(router,busy,apply)
                 OutlinedTextField(query,{query=it;page=0},label={Text(stringResource(R.string.user_search))},singleLine=true,modifier=Modifier.fillMaxWidth())
                 val filtered = remember(result,query) { result.rows.filter { it.title.contains(query.trim(),ignoreCase=true) }.sortedBy { it.title } }
                 Text(stringResource(R.string.user_count,filtered.size,result.rows.size))
