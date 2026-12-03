@@ -28,6 +28,7 @@ internal enum class ReadCommand(val path: String, val properties: String, val st
     HOTSPOT_PROFILES("/ip/hotspot/user/profile/print", ".id,name,rate-limit,shared-users"),
     HOTSPOT_MANAGE_USERS("/ip/hotspot/user/print", ".id,name,profile,disabled,limit-uptime,limit-bytes-total,server"),
     HOTSPOT_COOKIES("/ip/hotspot/cookie/print", ".id,user,domain,mac-address,expires-in"),
+    HOTSPOT_SERVERS("/ip/hotspot/print", ".id,name,disabled"),
     HOTSPOT_BINDINGS("/ip/hotspot/ip-binding/print", ".id,address,to-address,mac-address,server,type,disabled,dynamic"),
     PORTAL_PROFILES("/ip/hotspot/profile/print", ".id,name,html-directory,html-directory-override"),
     PORTAL_FILES("/file/print", ".id,name,type,size"),

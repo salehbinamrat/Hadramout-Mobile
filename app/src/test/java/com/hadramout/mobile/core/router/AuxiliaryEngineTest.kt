@@ -34,9 +34,9 @@ class AuxiliaryEngineTest {
         assertEquals(2,calls.size)
     }
     @Test fun bindingLimitedToSpecificStaticHost() {
-        val raw=fields+(".id" to "*2")
+        val raw=fields+mapOf(".id" to "*2","disabled" to "true")
         val (e,c)=fixture(Store(),version,ok(raw),ok(),ok(raw+("type" to "blocked")))
-        assertEquals(AuxiliaryOutcome.Verified,e.run(AuxiliaryAction.SetBindingType(binding,"blocked")))
+        assertEquals(AuxiliaryOutcome.Verified,e.run(AuxiliaryAction.SetBindingType(binding.copy(fields=fields+("disabled" to "true")),"blocked")))
         assertEquals(listOf("/ip/hotspot/ip-binding/set","=.id=*2","=type=blocked"),c[2])
         val (blocked,reads)=fixture(Store(),version)
         assertEquals(AuxiliaryOutcome.Invalid,blocked.run(AuxiliaryAction.SetBindingType(binding.copy(fields=fields+("address" to "192.168.1.0/24")),"bypassed")))
@@ -44,8 +44,8 @@ class AuxiliaryEngineTest {
         assertFalse(AuxiliaryValidation.binding(binding.copy(fields=fields+("dynamic" to "true"))))
     }
     @Test fun staleBindingNeverWrites() {
-        val (e,c)=fixture(Store(),version,ok(fields+mapOf(".id" to "*2","server" to "other")))
-        assertEquals(AuxiliaryOutcome.Stale,e.run(AuxiliaryAction.SetBindingType(binding,"blocked")))
+        val (e,c)=fixture(Store(),version,ok(fields+mapOf(".id" to "*2","server" to "other","disabled" to "true")))
+        assertEquals(AuxiliaryOutcome.Stale,e.run(AuxiliaryAction.SetBindingType(binding.copy(fields=fields+("disabled" to "true")),"blocked")))
         assertEquals(2,c.size)
     }
     @Test fun failedBackupBlocksAllFileWrites() {
@@ -119,5 +119,58 @@ class AuxiliaryEngineTest {
         assertEquals(AuxiliaryOutcome.Stale,e.run(AuxiliaryAction.Restore(file,id,AuxiliaryValidation.digest("old"))))
         assertEquals(1,store.data.size)
         assertTrue(c.all{it.first().endsWith("/print")})
+    }
+
+    @Test fun addCreatesOnlyDisabledRegularBinding() {
+        val server=ok(mapOf("name" to "hotspot1","disabled" to "false"))
+        val created=fields+mapOf(".id" to "*2","disabled" to "true")
+        val (e,c)=fixture(Store(),version,server,ok(),ok(),ok(created))
+        assertEquals(AuxiliaryOutcome.Verified,e.run(AuxiliaryAction.AddBinding("192.168.1.2",mac,"hotspot1")))
+        assertTrue(c[3].contains("=disabled=yes"));assertTrue(c[3].contains("=type=regular"))
+    }
+    @Test fun overlappingOrUnknownRuleBlocksCreation() {
+        val server=ok(mapOf("name" to "hotspot1","disabled" to "false"))
+        for(existing in listOf(fields+(".id" to "*2"),fields+mapOf(".id" to "*2","address" to "192.168.0.0/16","server" to "all"))) {
+            val (e,c)=fixture(Store(),version,server,ok(existing))
+            assertEquals(AuxiliaryOutcome.Stale,e.run(AuxiliaryAction.AddBinding("192.168.1.2",mac,"hotspot1")))
+            assertTrue(c.all{it.first().endsWith("/print")})
+        }
+    }
+    @Test fun invalidServerOrMulticastNeverWrites() {
+        val (e,c)=fixture(Store(),version)
+        assertEquals(AuxiliaryOutcome.Invalid,e.run(AuxiliaryAction.AddBinding("192.168.1.2","01:00:5E:00:00:01","hotspot1")))
+        assertEquals(1,c.size)
+        val (missing,reads)=fixture(Store(),version,ok())
+        assertEquals(AuxiliaryOutcome.Unavailable,missing.run(AuxiliaryAction.AddBinding("192.168.1.2",mac,"hotspot1")))
+        assertTrue(reads.all{it.first().endsWith("/print")})
+    }
+    @Test fun disableAndDeleteRequireReadbackAndExplicitDisabledState() {
+        val raw=fields+(".id" to "*2")
+        val disabled=raw+("disabled" to "true")
+        val (e,c)=fixture(Store(),version,ok(raw),ok(),ok(disabled))
+        assertEquals(AuxiliaryOutcome.Verified,e.run(AuxiliaryAction.SetBindingEnabled(binding,false)))
+        assertEquals(listOf("/ip/hotspot/ip-binding/set","=.id=*2","=disabled=yes"),c[2])
+        val (blocked,reads)=fixture(Store(),version)
+        assertEquals(AuxiliaryOutcome.Invalid,blocked.run(AuxiliaryAction.RemoveBinding(binding)))
+        assertEquals(1,reads.size)
+        val (remove,calls)=fixture(Store(),version,ok(disabled),ok(),ok())
+        assertEquals(AuxiliaryOutcome.Verified,remove.run(AuxiliaryAction.RemoveBinding(binding.copy(fields=fields+("disabled" to "true")))))
+        assertEquals(listOf("/ip/hotspot/ip-binding/remove","=.id=*2"),calls[2])
+    }
+    @Test fun enablingChecksOtherRulesAndServer() {
+        val disabled=fields+("disabled" to "true")
+        val record=binding.copy(fields=disabled)
+        val raw=disabled+(".id" to "*2")
+        val server=ok(mapOf("name" to "hotspot1","disabled" to "false"))
+        val (e,c)=fixture(Store(),version,ok(raw,raw+(".id" to "*3")),server)
+        assertEquals(AuxiliaryOutcome.Stale,e.run(AuxiliaryAction.SetBindingEnabled(record,true)))
+        assertTrue(c.all{it.first().endsWith("/print")})
+        val (good,_)=fixture(Store(),version,ok(raw),server,ok(),ok(raw+("disabled" to "false")))
+        assertEquals(AuxiliaryOutcome.Verified,good.run(AuxiliaryAction.SetBindingEnabled(record,true)))
+    }
+    @Test fun activeBindingTypeChangeRequiresDisableFirst() {
+        val (e,c)=fixture(Store(),version)
+        assertEquals(AuxiliaryOutcome.Invalid,e.run(AuxiliaryAction.SetBindingType(binding,"blocked")))
+        assertEquals(1,c.size)
     }
 }
