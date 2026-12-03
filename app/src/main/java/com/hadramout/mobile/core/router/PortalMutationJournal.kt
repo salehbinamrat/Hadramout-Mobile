@@ -56,6 +56,16 @@ internal class PortalMutationJournal(private val store:PortalJournalStore,privat
         }
         store.write(key,expected.copy(state=state))
     }
+    /** Bind the journal intent to the exact prepared bytes supplied to the writer.
+     * The writer is still responsible for verified readback and must not substitute data.
+     */
+    suspend fun guardedBinary(endpoint:RouterEndpoint,path:String,payload:PreparedPortalBinary,
+                              execute:suspend (ByteArray)->AuxiliaryOutcome):AuxiliaryOutcome =
+        guarded(endpoint,path,PortalOperation.BinaryCreate,payload.intent) {
+            val bytes=payload.copyBytes()
+            try { execute(bytes) } finally { bytes.fill(0) }
+        }
+
     /** Shared guard for existing text mutations and the test-only binary transport.
      * Keep active ownership until the operation exits, even during cancellation.
      * A manual review cannot clear an actively executing operation.

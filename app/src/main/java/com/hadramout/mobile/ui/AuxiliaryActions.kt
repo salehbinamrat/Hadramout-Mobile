@@ -28,6 +28,12 @@ internal fun AuxiliaryStatus(outcome: AuxiliaryOutcome?) {
         AuxiliaryOutcome.Stale -> Text(stringResource(R.string.hs_stale))
         AuxiliaryOutcome.Unavailable -> Text(stringResource(R.string.catalog_unavailable))
         AuxiliaryOutcome.JournalFailed -> Text(stringResource(R.string.portal_journal_failed),color=MaterialTheme.colorScheme.error)
+        is AuxiliaryOutcome.BinaryPreflightReady -> {
+            Text(stringResource(R.string.binary_preflight_ready,outcome.path))
+            Text(stringResource(R.string.portal_journal_expected_size,outcome.intent.size))
+            SelectionContainer { Text("SHA-256: "+outcome.intent.digest) }
+            Text(stringResource(R.string.binary_preflight_notice))
+        }
         is AuxiliaryOutcome.JournalStatus -> Unit // displayed in PortalJournalPanel
         is AuxiliaryOutcome.JournalBlocked -> Text(stringResource(R.string.portal_journal_blocked,outcome.path),color=MaterialTheme.colorScheme.error)
         AuxiliaryOutcome.BackupFailed -> Text(stringResource(R.string.aux_backup_failed),color=MaterialTheme.colorScheme.error)

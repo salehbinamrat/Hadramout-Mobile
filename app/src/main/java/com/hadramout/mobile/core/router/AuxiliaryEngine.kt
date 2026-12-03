@@ -18,6 +18,9 @@ internal sealed interface AuxiliaryAction {
     data class Download(val row: CatalogRow): AuxiliaryAction
     data class SftpDownload(val row: CatalogRow, val port: Int, val pin: String): AuxiliaryAction
     data class FindBackups(val path: String): AuxiliaryAction
+    class BinaryPreflight(val path:String,val payload:PreparedPortalBinary):AuxiliaryAction {
+        override fun toString()="BinaryPreflight([REDACTED])"
+    }
     data class InspectJournal(val path:String):AuxiliaryAction
     data class ReviewJournal(val path:String,val id:String):AuxiliaryAction
     class CreateFile(val path: String, val text: String): AuxiliaryAction {
@@ -38,6 +41,7 @@ internal sealed interface AuxiliaryOutcome {
     data object Unknown: AuxiliaryOutcome
     data object BackupFailed: AuxiliaryOutcome
     data object JournalFailed:AuxiliaryOutcome
+    data class BinaryPreflightReady(val path:String,val intent:PortalBinaryIntent):AuxiliaryOutcome
     data class JournalStatus(val path:String,val entry:PortalMutationEntry?):AuxiliaryOutcome
     data class JournalBlocked(val path:String,val entry:PortalMutationEntry):AuxiliaryOutcome
     data class BackedUp(val id: String): AuxiliaryOutcome
@@ -135,6 +139,7 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
             is AuxiliaryAction.Backup -> portal(action.row, null, null, false, null, fileLimit)
             is AuxiliaryAction.ListBackups -> if (AuxiliaryValidation.file(action.row)) AuxiliaryOutcome.Backups(backups.list(action.row.title)) else AuxiliaryOutcome.Invalid
             is AuxiliaryAction.Preview -> preview(action.row, fileLimit)
+            is AuxiliaryAction.BinaryPreflight -> PortalBinaryPreflight.check(action.path,action.payload,::read)
             is AuxiliaryAction.SftpDownload -> AuxiliaryOutcome.Invalid // separate SSH transport, never API fallback
             is AuxiliaryAction.Download -> if (fileLimit==PortalText.MODERN_LIMIT) PortalDownload.read(action.row,version,::read,chunk) else downloadLegacy(action.row,fileLimit)
             is AuxiliaryAction.FindBackups,is AuxiliaryAction.InspectJournal,is AuxiliaryAction.ReviewJournal -> AuxiliaryOutcome.Invalid

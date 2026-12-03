@@ -224,4 +224,11 @@
     <string name="portal_journal_binary_create">Exclusive binary creation</string>
     <string name="portal_journal_expected_size">Expected file size: %1$d bytes</string>
     <string name="portal_journal_legacy_intent">Legacy record: expected file size and digest were not recorded.</string>
+    <string name="binary_preflight_open">Check binary file before upload</string>
+    <string name="binary_preflight_notice">Read-only preliminary check. No upload is performed, and server support for exclusive creation is not established.</string>
+    <string name="binary_preflight_path_hint">Enter a new direct child of the configured portal directory, e.g. flash/hotspot/hadramout-logo.png.</string>
+    <string name="binary_preflight_pick">Choose local file (up to 256 KiB)</string>
+    <string name="binary_preflight_import_failed">File is empty, too large, or unreadable.</string>
+    <string name="binary_preflight_check">Check destination</string>
+    <string name="binary_preflight_ready">Preliminary destination check passed: %1$s</string>
 </resources>
