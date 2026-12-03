@@ -121,4 +121,82 @@ class ExclusiveSftpPrototypeTest {
             assertArrayEquals(original,destination.readBytes())
         } finally { assertTrue(dir.deleteRecursively()) }
     }
+
+    private fun data(id:Int,bytes:ByteArray)=packet(103){writeInt(id);writeInt(bytes.size);write(bytes)}
+    private fun verify(reply:ByteArray,bytes:ByteArray=byteArrayOf(0,-1,3)):Pair<ExclusiveSftpPrototype.Result,ByteArray>{
+        val out=ByteArrayOutputStream()
+        return ExclusiveSftpPrototype.createVerified(ByteArrayInputStream(reply),out,path,bytes) to out.toByteArray()
+    }
+    private fun writeThenOpen()=version()+opened()+status(2)+status(3)+opened(4)
+    @Test fun verifiedUploadRequiresExactReadbackEofAndClose() {
+        val payload=byteArrayOf(0,-1,3)
+        val (result,wire)=verify(writeThenOpen()+data(5,payload)+status(6,1)+status(7))
+        assertEquals(ExclusiveSftpPrototype.Result.Verified,result)
+        val p=packets(wire)
+        assertEquals(listOf(1,3,6,4,3,5,5,4),p.map{it[0].toInt()})
+        DataInputStream(ByteArrayInputStream(p[4])).apply {
+            assertEquals(3,readUnsignedByte());assertEquals(4,readInt())
+            val name=ByteArray(readInt());readFully(name)
+            assertEquals(path,String(name,Charsets.UTF_8))
+            assertEquals(1,readInt());assertEquals(0,readInt());assertEquals(0,available())
+        }
+    }
+    @Test fun differingMissingAndExtraBytesAreNeverVerified() {
+        for(reply in listOf(data(5,byteArrayOf(0,-1,9)),status(5,1),
+            data(5,byteArrayOf(0,-1,3))+data(6,byteArrayOf(4)),
+            data(5,byteArrayOf(0,-1,3))+status(6,4))) {
+            val (result,wire)=verify(writeThenOpen()+reply)
+            assertEquals(ExclusiveSftpPrototype.Result.Unknown,result)
+            assertEquals(1,packets(wire).count{it[0].toInt()==6})
+            assertTrue(packets(wire).none{it[0].toInt() in listOf(13,18)})
+        }
+    }
+    @Test fun shortPositiveReadCanCompleteButZeroLengthIsRejected() {
+        val (result,wire)=verify(writeThenOpen()+data(5,byteArrayOf(0))+data(6,byteArrayOf(-1,3))+status(7,1)+status(8))
+        assertEquals(ExclusiveSftpPrototype.Result.Verified,result)
+        assertEquals(3,packets(wire).count{it[0].toInt()==5})
+        assertEquals(ExclusiveSftpPrototype.Result.Unknown,verify(writeThenOpen()+data(5,byteArrayOf())).first)
+    }
+    @Test fun verificationRejectsMalformedWrongIdOrUnacknowledgedClose() {
+        val overlong=data(5,byteArrayOf(0,-1,3,4))
+        val trailing=packet(103){writeInt(5);writeInt(3);write(byteArrayOf(0,-1,3));writeByte(1)}
+        for(reply in listOf(overlong,trailing,data(99,byteArrayOf(0,-1,3)),
+            data(5,byteArrayOf(0,-1,3))+status(6,1),data(5,byteArrayOf(0,-1,3))+status(6,1)+status(7,4))) {
+            assertEquals(ExclusiveSftpPrototype.Result.Unknown,verify(writeThenOpen()+reply).first)
+        }
+    }
+    @Test fun verifiedUploadDoesNotRetryCollisionOrReopenAfterFailedWrite() {
+        val (collision,wire)=verify(version()+status(1,4))
+        assertEquals(ExclusiveSftpPrototype.Result.Refused,collision)
+        assertEquals(listOf(1,3),packets(wire).map{it[0].toInt()})
+        val (lost,partial)=verify(version()+opened()+status(2,4))
+        assertEquals(ExclusiveSftpPrototype.Result.Unknown,lost)
+        assertEquals(listOf(1,3,6),packets(partial).map{it[0].toInt()})
+    }
+    @Test(timeout=15000) fun realOpenSftpServerVerifiesFullBinaryReadbackAcrossChunks() {
+        val server=File(System.getenv("HADRAMOUT_SFTP_SERVER") ?: "/usr/lib/openssh/sftp-server")
+        if(System.getenv("CI")=="true") assertTrue("OpenSSH sftp-server required in CI",server.canExecute())
+        else org.junit.Assume.assumeTrue("Set HADRAMOUT_SFTP_SERVER for local lab",server.canExecute())
+        val dir=Files.createTempDirectory("hadramout-sftp-readback").toFile()
+        try {
+            val portal=File(dir,"portal");assertTrue(portal.mkdir())
+            val original=ByteArray(65539){(it%256).toByte()}
+            fun attempt(bytes:ByteArray):ExclusiveSftpPrototype.Result {
+                val process=ProcessBuilder(server.absolutePath,"-d",dir.absolutePath)
+                    .redirectError(File(dir,"sftp-stderr.log")).start()
+                try {
+                    return ExclusiveSftpPrototype.createVerified(process.inputStream,process.outputStream,path,bytes)
+                } finally {
+                    process.outputStream.close()
+                    if(!process.waitFor(2,TimeUnit.SECONDS)){process.destroyForcibly();process.waitFor(2,TimeUnit.SECONDS)}
+                    process.inputStream.close()
+                }
+            }
+            assertEquals(ExclusiveSftpPrototype.Result.Verified,attempt(original))
+            val target=File(portal,"hadramout-logo.png")
+            assertArrayEquals(original,target.readBytes())
+            assertEquals(ExclusiveSftpPrototype.Result.Refused,attempt(byteArrayOf(5,6)))
+            assertArrayEquals(original,target.readBytes())
+        } finally { assertTrue(dir.deleteRecursively()) }
+    }
 }
