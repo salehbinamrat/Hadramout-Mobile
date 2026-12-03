@@ -173,4 +173,50 @@ class AuxiliaryEngineTest {
         assertEquals(AuxiliaryOutcome.Invalid,e.run(AuxiliaryAction.SetBindingType(binding,"blocked")))
         assertEquals(1,c.size)
     }
+
+    private val disabledBinding get() = binding.copy(fields=fields+("disabled" to "true"))
+    private val rawDisabled get() = disabledBinding.fields+(".id" to "*2")
+    private val enabledServer get() = ok(mapOf("name" to "hotspot1","disabled" to "false"))
+    @Test fun editsDisabledRegularBindingAndVerifiesTranslation() {
+        val changed=rawDisabled+mapOf("address" to "192.168.1.3","to-address" to "192.168.1.4")
+        val (e,c)=fixture(Store(),version,enabledServer,ok(rawDisabled),ok(),ok(changed))
+        assertEquals(AuxiliaryOutcome.Verified,e.run(AuxiliaryAction.EditBinding(disabledBinding,"192.168.1.3",mac,"hotspot1","192.168.1.4")))
+        assertEquals(listOf("/ip/hotspot/ip-binding/set","=.id=*2","=address=192.168.1.3","=mac-address=$mac","=server=hotspot1","=to-address=192.168.1.4"),c[3])
+    }
+    @Test fun translationCollisionBlocksEditAndEnable() {
+        val other=rawDisabled+mapOf(".id" to "*3","address" to "192.168.1.4","mac-address" to "AA:BB:CC:DD:EE:00")
+        val (e,c)=fixture(Store(),version,enabledServer,ok(rawDisabled,other))
+        assertEquals(AuxiliaryOutcome.Stale,e.run(AuxiliaryAction.EditBinding(disabledBinding,"192.168.1.2",mac,"hotspot1","192.168.1.4")))
+        assertTrue(c.all{it.first().endsWith("/print")})
+        val current=disabledBinding.copy(fields=disabledBinding.fields+("to-address" to "192.168.1.4"))
+        val (enable,reads)=fixture(Store(),version,ok(current.fields+(".id" to "*2"),other),enabledServer)
+        assertEquals(AuxiliaryOutcome.Stale,enable.run(AuxiliaryAction.SetBindingEnabled(current,true)))
+        assertTrue(reads.all{it.first().endsWith("/print")})
+    }
+    @Test fun staleEditorAndActiveRuleNeverWrite() {
+        val (active,c)=fixture(Store(),version)
+        assertEquals(AuxiliaryOutcome.Invalid,active.run(AuxiliaryAction.EditBinding(binding,"192.168.1.3",mac,"hotspot1","")))
+        assertEquals(1,c.size)
+        val (stale,reads)=fixture(Store(),version,enabledServer,ok(rawDisabled+("address" to "192.168.1.9")))
+        assertEquals(AuxiliaryOutcome.Stale,stale.run(AuxiliaryAction.EditBinding(disabledBinding,"192.168.1.3",mac,"hotspot1","")))
+        assertTrue(reads.all{it.first().endsWith("/print")})
+    }
+    @Test fun rejectsSpecialAddressesAndDuplicateIds() {
+        for(ip in listOf("0.1.2.3","127.0.0.1","224.0.0.1","240.0.0.1","10.0.0.1/32")) assertFalse(AuxiliaryValidation.addBinding(ip,mac,"hotspot1"))
+        val other=rawDisabled+mapOf(".id" to "*3","address" to "192.168.2.2","mac-address" to "AA:BB:CC:DD:EE:00")
+        val (e,c)=fixture(Store(),version,enabledServer,ok(rawDisabled,other,other))
+        assertEquals(AuxiliaryOutcome.Stale,e.run(AuxiliaryAction.EditBinding(disabledBinding,"192.168.1.3",mac,"hotspot1","")))
+        assertTrue(c.all{it.first().endsWith("/print")})
+    }
+    @Test fun readbackMismatchNeverReportsSuccessOrRetries() {
+        val (e,c)=fixture(Store(),version,enabledServer,ok(rawDisabled),ok(),ok(rawDisabled))
+        assertEquals(AuxiliaryOutcome.Unknown,e.run(AuxiliaryAction.EditBinding(disabledBinding,"192.168.1.3",mac,"hotspot1","")))
+        assertEquals(1,c.count{it.first().endsWith("/set")})
+    }
+    @Test fun clearTranslationRequiresVerifiedReadback() {
+        val row=disabledBinding.copy(fields=disabledBinding.fields+("to-address" to "192.168.1.4"))
+        val (e,c)=fixture(Store(),version,enabledServer,ok(row.fields+(".id" to "*2")),ok(),ok(rawDisabled+("to-address" to "0.0.0.0")))
+        assertEquals(AuxiliaryOutcome.Verified,e.run(AuxiliaryAction.EditBinding(row,"192.168.1.2",mac,"hotspot1","")))
+        assertTrue(c[3].contains("=to-address="))
+    }
 }
