@@ -155,13 +155,13 @@ class AuthenticatedSftpLabTest {
         val key=PortalMutationJournal.key(endpoint,path)
         val session=connect(lab,lab.pin)
         try {
-            assertEquals(AuxiliaryOutcome.Verified,journal.guarded(endpoint,path,PortalOperation.BinaryCreate){
+            assertEquals(AuxiliaryOutcome.Verified,journal.guarded(endpoint,path,PortalOperation.BinaryCreate,PortalBinaryIntent.from(bytes)){
                 assertEquals(PortalMutationState.Pending,(journal.inspect(key) as JournalRead.Present).entry.state)
                 transfer(session,path,bytes,false)
             })
             assertArrayEquals(bytes,target.readBytes())
             assertEquals(PortalMutationState.Verified,(journal.inspect(key) as JournalRead.Present).entry.state)
-            assertEquals(AuxiliaryOutcome.Unknown,journal.guarded(endpoint,path,PortalOperation.BinaryCreate){transfer(session,path,byteArrayOf(9),false)})
+            assertEquals(AuxiliaryOutcome.Unknown,journal.guarded(endpoint,path,PortalOperation.BinaryCreate,PortalBinaryIntent.from(byteArrayOf(9))){transfer(session,path,byteArrayOf(9),false)})
             assertArrayEquals(bytes,target.readBytes())
             assertEquals(PortalMutationState.Uncertain,(journal.inspect(key) as JournalRead.Present).entry.state)
         } finally { session.disconnect();if(target.exists())assertTrue(target.delete()) }
@@ -176,10 +176,13 @@ class AuthenticatedSftpLabTest {
         val journal=PortalMutationJournal(store)
         val session=connect(lab,lab.pin)
         try {
-            assertEquals(AuxiliaryOutcome.Unknown,journal.guarded(endpoint,path,PortalOperation.BinaryCreate){transfer(session,path,bytes,true)})
+            assertEquals(AuxiliaryOutcome.Unknown,journal.guarded(endpoint,path,PortalOperation.BinaryCreate,PortalBinaryIntent.from(bytes)){transfer(session,path,bytes,true)})
             assertArrayEquals(bytes.copyOfRange(0,16384),target.readBytes())
+            val expected=(journal.inspect(PortalMutationJournal.key(endpoint,path)) as JournalRead.Present).entry.intent!!
+            assertEquals(PortalBinaryIntent.Comparison.Shorter,target.inputStream().use{expected.compare(it)})
+            assertEquals(PortalBinaryIntent.Comparison.Exact,expected.compare(java.io.ByteArrayInputStream(bytes)))
             val recovered=PortalMutationJournal(store)
-            assertTrue(recovered.guarded(endpoint,path,PortalOperation.BinaryCreate){error("must not send another write")} is AuxiliaryOutcome.JournalBlocked)
+            assertTrue(recovered.guarded(endpoint,path,PortalOperation.BinaryCreate,PortalBinaryIntent.from(bytes)){error("must not send another write")} is AuxiliaryOutcome.JournalBlocked)
             assertArrayEquals(bytes.copyOfRange(0,16384),target.readBytes())
         } finally { session.disconnect();if(target.exists())assertTrue(target.delete()) }
     }
