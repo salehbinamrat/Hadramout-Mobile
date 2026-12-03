@@ -160,6 +160,16 @@ internal class RouterRepository(private val dao: RouterDao, private val vault: C
             }
             if(action is AuxiliaryAction.FindBackups) return@withLock kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { PortalRecovery.find(scoped,action.path) }
             if(action is AuxiliaryAction.ListBackups) return@withLock if(AuxiliaryValidation.file(action.row)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AuxiliaryOutcome.Backups(scoped.list(action.row.title)) } else AuxiliaryOutcome.Invalid
+            if(action is AuxiliaryAction.BinaryPreflight) {
+                if(!PortalBinaryPolicy.eligible(action.path,action.payload.intent.size)) return@withLock AuxiliaryOutcome.Invalid
+                val key=PortalMutationJournal.key(record.endpoint(),action.path)
+                when(val state=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){journal.inspect(key)}) {
+                    JournalRead.Failed -> return@withLock AuxiliaryOutcome.JournalFailed
+                    is JournalRead.Present -> if(PortalMutationJournal.blocked(state.entry))
+                        return@withLock AuxiliaryOutcome.JournalBlocked(action.path,state.entry)
+                    JournalRead.Missing -> Unit
+                }
+            }
             val credentials=(vault.load(record.endpoint()) as? VaultRead.Found)?.credentials ?: return@withLock AuxiliaryOutcome.Unavailable
             if(action is AuxiliaryAction.SftpDownload) {
                 if(!SftpPolicy.eligible(action.row,action.port,action.pin)) return@withLock AuxiliaryOutcome.Invalid

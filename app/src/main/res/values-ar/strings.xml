@@ -224,4 +224,11 @@
     <string name="portal_journal_binary_create">إنشاء ملف ثنائي حصرياً</string>
     <string name="portal_journal_expected_size">حجم الملف المقصود: %1$d بايت</string>
     <string name="portal_journal_legacy_intent">سجل قديم: لم يُحفظ حجم الملف المقصود وبصمته.</string>
+    <string name="binary_preflight_open">فحص ملف ثنائي قبل الرفع</string>
+    <string name="binary_preflight_notice">فحص أولي للقراءة فقط. لا يُرفع أي ملف، ولا يثبت الفحص دعم الراوتر للإنشاء الحصري.</string>
+    <string name="binary_preflight_path_hint">أدخل مسار ملف جديد داخل مجلد الهوتسبوت مباشرة، مثل flash/hotspot/hadramout-logo.png.</string>
+    <string name="binary_preflight_pick">اختيار ملف محلي (حتى 256 KiB)</string>
+    <string name="binary_preflight_import_failed">الملف فارغ أو كبير جداً أو غير قابل للقراءة.</string>
+    <string name="binary_preflight_check">فحص الوجهة</string>
+    <string name="binary_preflight_ready">نجح الفحص الأولي للوجهة: %1$s</string>
 </resources>
