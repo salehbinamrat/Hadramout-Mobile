@@ -35,6 +35,10 @@ internal fun AuxiliaryStatus(outcome: AuxiliaryOutcome?) {
             SelectionContainer { Text(outcome.ids.joinToString("\n")) }
         }
         is AuxiliaryOutcome.RemovedFile -> SelectionContainer { Text(stringResource(R.string.portal_removed,outcome.backupId)) }
+        is AuxiliaryOutcome.RecoveryList -> {
+            Text(stringResource(R.string.portal_recovery_count,outcome.path,outcome.ids.size,outcome.unreadable))
+            SelectionContainer { Text(outcome.ids.joinToString("\n")) }
+        }
         is AuxiliaryOutcome.Downloaded -> key(outcome) { PortalSaveDownload(outcome) }
         is AuxiliaryOutcome.Previewed -> Text(stringResource(R.string.aux_preview_ready))
         null -> Unit

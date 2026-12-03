@@ -193,4 +193,6 @@
     <string name="portal_save_warning">يصدّر هذا الملف الأصلي دون تشفير إلى مزود المستندات الذي تختاره. قد يحتوي الملف على معلومات حساسة؛ احفظه في مكان خاص. لا تعديل على الراوتر.</string>
     <string name="portal_saved_verified">تم الحفظ والتحقق بإعادة قراءة الوجهة.</string>
     <string name="portal_save_unverified">فشل الحفظ أو تعذر التحقق منه. قد يبقى ملف محلي جزئي؛ افحصه قبل الاستخدام.</string>
+    <string name="portal_find_backups">البحث عن نسخ الاستعادة المحلية لهذا المسار</string>
+    <string name="portal_recovery_count">%1$s: %2$d نسخة قابلة للقراءة، %3$d غير قابلة للقراءة</string>
 </resources>

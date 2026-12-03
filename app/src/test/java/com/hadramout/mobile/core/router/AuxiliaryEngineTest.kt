@@ -297,4 +297,57 @@ class AuxiliaryEngineTest {
         assertEquals(1,c.count{it.first()=="/file/add"})
         assertFalse(c.any{it.first()=="/file/remove"})
     }
+
+    @Test fun legacyDownloadsTextOnlyAfterTwoIdenticalReads() {
+        val (e,c)=fixture(Store(),version,dirs,metadata("old"),content("old"),dirs,metadata("old"),content("old"))
+        val result=e.run(AuxiliaryAction.Download(file)) as AuxiliaryOutcome.Downloaded
+        val out=java.io.ByteArrayOutputStream()
+        result.write(out)
+        assertArrayEquals("old".toByteArray(),out.toByteArray())
+        assertTrue(c.all{it.first().endsWith("/print")})
+    }
+    @Test fun legacyDownloadRejectsChangesAndBinary() {
+        val (e,c)=fixture(Store(),version,dirs,metadata("old"),content("old"),dirs,metadata("new"),content("new"))
+        assertEquals(AuxiliaryOutcome.Stale,e.run(AuxiliaryAction.Download(file)))
+        assertTrue(c.all{it.first().endsWith("/print")})
+        val (binary,reads)=fixture(Store(),version)
+        assertEquals(AuxiliaryOutcome.Invalid,binary.run(AuxiliaryAction.Download(file.copy(title="flash/hotspot/a.png"))))
+        assertEquals(1,reads.size)
+    }
+    @Test fun duplicateFileIdentityBlocksBeforeReadingContent() {
+        val records=listOf(mapOf(".id" to "*3","name" to file.title,"size" to "3"),
+            mapOf(".id" to "*5","name" to file.title,"size" to "3"))
+        val (e,c)=fixture(Store(),version,dirs,ReadResult.Success(records))
+        assertEquals(AuxiliaryOutcome.Unavailable,e.run(AuxiliaryAction.Preview(file)))
+        assertEquals(3,c.size)
+    }
+    @Test fun findsBackupWithoutRemoteSessionOrExistingFile() {
+        val store=Store()
+        val path="flash/hotspot/hadramout-extra.txt"
+        val id=store.save(path,"original")!!
+        val (e,c)=fixture(store)
+        val result=e.run(AuxiliaryAction.FindBackups(path)) as AuxiliaryOutcome.RecoveryList
+        assertEquals(listOf(id),result.ids)
+        assertTrue(c.isEmpty())
+    }
+    @Test fun recoveryFiltersUnreadableAndInvalidIdsAndPaths() {
+        val path="flash/hotspot/hadramout-extra.txt"
+        val valid=java.util.UUID.randomUUID().toString()
+        val lost=java.util.UUID.randomUUID().toString()
+        val store=object: PortalBackups {
+            override fun save(path:String,contents:String):String?=null
+            override fun load(path:String,id:String)=if(id==valid) "safe" else null
+            override fun list(path:String)=listOf(valid,lost,"bad",valid)
+        }
+        val result=PortalRecovery.find(store,path) as AuxiliaryOutcome.RecoveryList
+        assertEquals(listOf(valid),result.ids)
+        assertEquals(2,result.unreadable)
+        assertEquals(AuxiliaryOutcome.Invalid,PortalRecovery.find(store,"flash/hotspot/../hadramout-extra.txt"))
+    }
+    @Test fun downloadEligibilityRespectsLegacyLimit() {
+        assertTrue(PortalDownload.eligibleForVersion(file,4096))
+        assertFalse(PortalDownload.eligibleForVersion(file.copy(fields=mapOf("size" to "4097")),4096))
+        assertFalse(PortalDownload.eligibleForVersion(file.copy(title="flash/hotspot/image.png"),4096))
+        assertTrue(PortalDownload.eligibleForVersion(file.copy(title="flash/hotspot/image.png"),49152))
+    }
 }

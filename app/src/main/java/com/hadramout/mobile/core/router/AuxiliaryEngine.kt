@@ -16,6 +16,7 @@ internal sealed interface AuxiliaryAction {
     data class ListBackups(val row: CatalogRow): AuxiliaryAction
     data class Preview(val row: CatalogRow): AuxiliaryAction
     data class Download(val row: CatalogRow): AuxiliaryAction
+    data class FindBackups(val path: String): AuxiliaryAction
     class CreateFile(val path: String, val text: String): AuxiliaryAction {
         override fun toString() = "CreateFile([REDACTED])"
     }
@@ -35,6 +36,7 @@ internal sealed interface AuxiliaryOutcome {
     data object BackupFailed: AuxiliaryOutcome
     data class BackedUp(val id: String): AuxiliaryOutcome
     data class Backups(val ids: List<String>): AuxiliaryOutcome
+    data class RecoveryList(val path: String, val ids: List<String>, val unreadable: Int): AuxiliaryOutcome
     data class FileVerified(val backupId: String): AuxiliaryOutcome
     data class RemovedFile(val backupId: String): AuxiliaryOutcome
     class Downloaded(val path: String, bytes: ByteArray): AuxiliaryOutcome {
@@ -112,6 +114,7 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
     private fun rows(words: List<String>) = (exchange(words) as? ReadResult.Success)?.rows
     private fun write(words: List<String>) = exchange(words) is ReadResult.Success
     fun run(action: AuxiliaryAction): AuxiliaryOutcome {
+        if (action is AuxiliaryAction.FindBackups) return PortalRecovery.find(backups,action.path)
         val version = read(ReadCommand.SYSTEM)?.singleOrNull()?.get("version") ?: return AuxiliaryOutcome.Unavailable
         if (RouterOsVersion.classify(version) !in listOf(RouterOsFamily.MODERN_V6,RouterOsFamily.V7)) return AuxiliaryOutcome.Unavailable
         val fileLimit = PortalText.limit(version)
@@ -125,7 +128,8 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
             is AuxiliaryAction.Backup -> portal(action.row, null, null, false, null, fileLimit)
             is AuxiliaryAction.ListBackups -> if (AuxiliaryValidation.file(action.row)) AuxiliaryOutcome.Backups(backups.list(action.row.title)) else AuxiliaryOutcome.Invalid
             is AuxiliaryAction.Preview -> preview(action.row, fileLimit)
-            is AuxiliaryAction.Download -> PortalDownload.read(action.row,version,::read,chunk)
+            is AuxiliaryAction.Download -> if (fileLimit==PortalText.MODERN_LIMIT) PortalDownload.read(action.row,version,::read,chunk) else downloadLegacy(action.row,fileLimit)
+            is AuxiliaryAction.FindBackups -> AuxiliaryOutcome.Invalid
             is AuxiliaryAction.CreateFile -> createFile(action.path,action.text,null,fileLimit)
             is AuxiliaryAction.RecreateFile -> createFile(action.path,null,action.backupId,fileLimit)
             is AuxiliaryAction.RemoveFile -> removeFile(action.row,action.expectedDigest,fileLimit)
@@ -274,13 +278,24 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
         val dirs = read(ReadCommand.PORTAL_PROFILES)?.flatMap { listOfNotNull(it["html-directory"],it["html-directory-override"]) }
             ?.mapNotNull(PortalPath::directory)?.toSet() ?: return null
         if (!PortalPath.inDirectories(row.title,dirs)) return null
-        val entry = read(ReadCommand.PORTAL_FILES)?.singleOrNull { it[".id"] == row.id && it["name"] == row.title } ?: return null
+        val entries = read(ReadCommand.PORTAL_FILES) ?: return null
+        if (entries.count { it[".id"] == row.id } != 1 || entries.count { it["name"] == row.title } != 1) return null
+        val entry = entries.singleOrNull { it[".id"] == row.id && it["name"] == row.title } ?: return null
+        if (entry["type"]?.equals("directory",true)==true) return null
         val size = entry["size"]?.toIntOrNull()?.takeIf { it in 1..maxBytes } ?: return null
         val data = rows(listOf("/file/print","=.proplist=.id,name,size,contents","?name=${row.title}"))?.singleOrNull() ?: return null
         if (data[".id"] != row.id || data["name"] != row.title || data["size"]?.toIntOrNull() != size) return null
         val text = data["contents"] ?: return null
         if (!AuxiliaryValidation.text(text,maxBytes) || text.toByteArray(Charsets.UTF_8).size != size) return null
         return FileState(text,size)
+    }
+    private fun downloadLegacy(row: CatalogRow, limit: Int): AuxiliaryOutcome {
+        if (!PortalDownload.eligibleForVersion(row,limit)) return AuxiliaryOutcome.Invalid
+        val first=file(row,limit) ?: return AuxiliaryOutcome.Unavailable
+        if (first.size != row.fields["size"]?.toIntOrNull()) return AuxiliaryOutcome.Stale
+        val second=file(row,limit) ?: return AuxiliaryOutcome.Unavailable
+        if (first!=second) return AuxiliaryOutcome.Stale
+        return AuxiliaryOutcome.Downloaded(row.title,first.contents.toByteArray(Charsets.UTF_8))
     }
     private fun customDirectory(path: String): Boolean {
         val dirs = read(ReadCommand.PORTAL_PROFILES)?.flatMap { listOfNotNull(it["html-directory"],it["html-directory-override"]) }

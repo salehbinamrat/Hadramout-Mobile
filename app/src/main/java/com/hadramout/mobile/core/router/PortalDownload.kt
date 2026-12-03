@@ -16,6 +16,10 @@ internal object PortalDownload {
     fun eligible(row: CatalogRow): Boolean = HotspotValidation.id(row.id) && validPath(row.title) &&
         row.fields["size"]?.toIntOrNull()?.let { it in 1..MAX_BYTES }==true &&
         row.fields["type"]?.equals("directory",true)!=true
+    fun eligibleForVersion(row: CatalogRow, textLimit: Int): Boolean =
+        eligible(row) && (textLimit==PortalText.MODERN_LIMIT ||
+            (textLimit==PortalText.LEGACY_LIMIT && AuxiliaryValidation.file(row) &&
+                row.fields["size"]?.toIntOrNull()?.let { it in 1..textLimit }==true))
     fun sha(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
         .joinToString("") { "%02x".format(it.toInt() and 255) }
 
