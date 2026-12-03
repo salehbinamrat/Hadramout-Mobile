@@ -80,4 +80,26 @@
     <string name="user_enabled">Enabled</string>
     <string name="page_previous">Previous</string>
     <string name="page_next">Next</string>
+    <string name="hs_load">Load Hotspot management</string>
+    <string name="hs_verified">Requested metadata/session change verified. Reload before another operation.</string>
+    <string name="hs_unknown">Outcome uncertain. Reload and inspect before any retry.</string>
+    <string name="hs_stale">Source record changed or cannot be verified. Reload first.</string>
+    <string name="hs_invalid">Invalid or unsupported operation.</string>
+    <string name="hs_profiles">Profiles: %1$d</string>
+    <string name="hs_no_limit">No rate limit</string>
+    <string name="hs_edit_rate">Edit rate</string>
+    <string name="hs_add">Add Hotspot user</string>
+    <string name="hs_sessions">Active sessions: %1$d</string>
+    <string name="hs_disconnect">Disconnect session</string>
+    <string name="hs_cap">Showing first 50 profiles or sessions.</string>
+    <string name="hs_confirm_user">Confirm user change on %1$s</string>
+    <string name="hs_warning">This changes the router. Verify profile and limits; zero means unlimited. Password is not read back.</string>
+    <string name="hs_choose_profile">Select existing profile</string>
+    <string name="hs_seconds">Uptime limit (seconds)</string>
+    <string name="hs_bytes">Total data limit (bytes)</string>
+    <string name="hs_apply">Confirm and apply</string>
+    <string name="hs_confirm_rate">Edit %1$s on %2$s</string>
+    <string name="hs_rate_warning">Shared profile: affects users of this profile. Only simple upload/download rates or empty unlimited are supported; complex rules are blocked.</string>
+    <string name="hs_rate_label">Upload/download rate, e.g. 2M/5M</string>
+    <string name="hs_confirm_disconnect">Disconnect %1$s (%2$s) on %3$s? User may reconnect.</string>
 </resources>

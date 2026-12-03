@@ -80,4 +80,26 @@
     <string name="user_enabled">مفعّل</string>
     <string name="page_previous">السابق</string>
     <string name="page_next">التالي</string>
+    <string name="hs_load">تحميل إدارة الهوتسبوت</string>
+    <string name="hs_verified">تم التحقق من تغيير البيانات أو الجلسة. أعد التحميل قبل عملية أخرى.</string>
+    <string name="hs_unknown">نتيجة غير مؤكدة. أعد التحميل وتحقق قبل أي محاولة أخرى.</string>
+    <string name="hs_stale">تغير السجل أو تعذر التحقق منه. أعد التحميل أولاً.</string>
+    <string name="hs_invalid">عملية غير صالحة أو غير مدعومة.</string>
+    <string name="hs_profiles">الباقات: %1$d</string>
+    <string name="hs_no_limit">بلا حد سرعة</string>
+    <string name="hs_edit_rate">تعديل السرعة</string>
+    <string name="hs_add">إضافة مستخدم هوتسبوت</string>
+    <string name="hs_sessions">الجلسات النشطة: %1$d</string>
+    <string name="hs_disconnect">فصل الجلسة</string>
+    <string name="hs_cap">يتم عرض أول 50 باقة أو جلسة.</string>
+    <string name="hs_confirm_user">تأكيد تغيير المستخدم على %1$s</string>
+    <string name="hs_warning">سيتم تعديل الراوتر. تحقق من الباقة والحدود؛ الصفر يعني غير محدود. لا تتم قراءة كلمة المرور بعد الحفظ.</string>
+    <string name="hs_choose_profile">اختر باقة موجودة</string>
+    <string name="hs_seconds">حد وقت الاستخدام (ثوانٍ)</string>
+    <string name="hs_bytes">حد البيانات الكلي (بايت)</string>
+    <string name="hs_apply">تأكيد وتنفيذ</string>
+    <string name="hs_confirm_rate">تعديل %1$s على %2$s</string>
+    <string name="hs_rate_warning">باقة مشتركة: يؤثر التغيير على مستخدميها. يدعم المحرر سرعات الرفع والتنزيل البسيطة أو الحقل الفارغ بلا حد؛ القواعد المركبة محظورة.</string>
+    <string name="hs_rate_label">سرعة الرفع/التنزيل مثل 2M/5M</string>
+    <string name="hs_confirm_disconnect">فصل جلسة %1$s (%2$s) على %3$s؟ قد يتصل المستخدم مجدداً.</string>
 </resources>

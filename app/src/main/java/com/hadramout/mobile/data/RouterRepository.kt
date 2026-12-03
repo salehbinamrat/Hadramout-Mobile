@@ -69,6 +69,7 @@ internal class RouterRepository(private val dao: RouterDao, private val vault: C
                     ConnectionFailure.LEGACY_UNSUPPORTED -> ProbeFailure.VERSION
                     else -> ProbeFailure.CONNECTION
                 })
+                is ConnectionResult.Hotspot -> RouterProbe.Failed(ProbeFailure.CONNECTION)
                 is ConnectionResult.Read -> {
                     val rows = (result.result as? ReadResult.Success)?.rows ?: return@withLock RouterProbe.Failed(ProbeFailure.CONNECTION)
                     val version = rows.singleOrNull()?.get("version") ?: return@withLock RouterProbe.Failed(ProbeFailure.CONNECTION)
@@ -110,6 +111,18 @@ internal class RouterRepository(private val dao: RouterDao, private val vault: C
                 active?.let { Section.Data(it) } ?: Section.Unavailable))
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) { MonitoringResult.Failed(ProbeFailure.CONNECTION) }
+    }
+
+    suspend fun hotspot(record: RouterRecord, action: HotspotAction): HotspotOutcome = mutex.withLock {
+        try {
+            if (dao.find(record.networkId.toString(), record.id.toString())?.record() != record) return@withLock HotspotOutcome.Stale
+            val credentials = (vault.load(record.endpoint()) as? VaultRead.Found)?.credentials ?: return@withLock HotspotOutcome.Unavailable
+            when (val result = client.hotspot(record.endpoint(), credentials, action)) {
+                is ConnectionResult.Hotspot -> result.result
+                else -> if (action == HotspotAction.ListAll) HotspotOutcome.Unavailable else HotspotOutcome.Unknown
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { if (action == HotspotAction.ListAll) HotspotOutcome.Unavailable else HotspotOutcome.Unknown }
     }
 
     private fun RouterEntity.record() = RouterRecord(UUID.fromString(networkId), UUID.fromString(id), label, host, port)
