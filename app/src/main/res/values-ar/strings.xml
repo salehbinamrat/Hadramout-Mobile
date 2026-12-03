@@ -221,4 +221,5 @@
     <string name="portal_journal_replace">استبدال المحتوى</string>
     <string name="portal_journal_restore">استعادة النسخة</string>
     <string name="portal_journal_remove">حذف الملف</string>
+    <string name="portal_journal_binary_create">إنشاء ملف ثنائي حصرياً</string>
 </resources>

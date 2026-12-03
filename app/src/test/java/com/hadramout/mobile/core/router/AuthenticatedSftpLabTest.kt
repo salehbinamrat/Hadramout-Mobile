@@ -112,4 +112,75 @@ class AuthenticatedSftpLabTest {
             assertTrue(dir.deleteRecursively())
         }
     }
+
+    private class LabJournalStore:PortalJournalStore {
+        private val entries=mutableMapOf<String,PortalMutationEntry>()
+        override fun read(key:String):JournalRead=entries[key]?.let{JournalRead.Present(it)}?:JournalRead.Missing
+        override fun write(key:String,entry:PortalMutationEntry):Boolean { entries[key]=entry;return true }
+    }
+    private fun transfer(session:com.jcraft.jsch.Session,path:String,bytes:ByteArray,interrupt:Boolean):AuxiliaryOutcome {
+        val channel=session.openChannel("subsystem") as ChannelSubsystem
+        try {
+            channel.setSubsystem("sftp")
+            channel.setWantReply(true)
+            val input=channel.inputStream
+            val raw=channel.outputStream
+            // Inject a deterministic transport failure before the second WRITE packet body.
+            // The first WRITE has already received its acknowledgment.
+            val output=if(!interrupt) raw else object:java.io.OutputStream() {
+                var writes=0
+                override fun write(b:Int)=raw.write(b)
+                override fun write(b:ByteArray,off:Int,len:Int) {
+                    if(len>4 && b[off].toInt()==6 && ++writes==2) throw java.io.IOException("injected transfer interruption")
+                    raw.write(b,off,len)
+                }
+                override fun flush()=raw.flush()
+            }
+            channel.connect(5000)
+            return when(ExclusiveSftpPrototype.createVerified(input,output,path,bytes)) {
+                ExclusiveSftpPrototype.Result.Verified -> AuxiliaryOutcome.Verified
+                ExclusiveSftpPrototype.Result.Invalid -> AuxiliaryOutcome.Invalid
+                // A protocol refusal is conservatively uncertain for the shared journal.
+                else -> AuxiliaryOutcome.Unknown
+            }
+        } finally { channel.disconnect() }
+    }
+    @Test(timeout=30000) fun guardedBinaryUploadRecordsVerifiedOnlyAfterAuthenticatedReadback()=kotlinx.coroutines.runBlocking {
+        val lab=lab()
+        val path="portal/hadramout-"+UUID.randomUUID().toString().replace("-","")+".png"
+        val target=File(lab.directory,path)
+        val bytes=ByteArray(32771){it.toByte()}
+        val endpoint=RouterEndpoint(UUID.randomUUID(),UUID.randomUUID(),"127.0.0.1",8729)
+        val journal=PortalMutationJournal(LabJournalStore())
+        val key=PortalMutationJournal.key(endpoint,path)
+        val session=connect(lab,lab.pin)
+        try {
+            assertEquals(AuxiliaryOutcome.Verified,journal.guarded(endpoint,path,PortalOperation.BinaryCreate){
+                assertEquals(PortalMutationState.Pending,(journal.inspect(key) as JournalRead.Present).entry.state)
+                transfer(session,path,bytes,false)
+            })
+            assertArrayEquals(bytes,target.readBytes())
+            assertEquals(PortalMutationState.Verified,(journal.inspect(key) as JournalRead.Present).entry.state)
+            assertEquals(AuxiliaryOutcome.Unknown,journal.guarded(endpoint,path,PortalOperation.BinaryCreate){transfer(session,path,byteArrayOf(9),false)})
+            assertArrayEquals(bytes,target.readBytes())
+            assertEquals(PortalMutationState.Uncertain,(journal.inspect(key) as JournalRead.Present).entry.state)
+        } finally { session.disconnect();if(target.exists())assertTrue(target.delete()) }
+    }
+    @Test(timeout=30000) fun interruptedAuthenticatedWriteLeavesPartialFileAndBlocksSecondAttempt()=kotlinx.coroutines.runBlocking {
+        val lab=lab()
+        val path="portal/hadramout-"+UUID.randomUUID().toString().replace("-","")+".png"
+        val target=File(lab.directory,path)
+        val bytes=ByteArray(32771){it.toByte()}
+        val endpoint=RouterEndpoint(UUID.randomUUID(),UUID.randomUUID(),"127.0.0.1",8729)
+        val store=LabJournalStore()
+        val journal=PortalMutationJournal(store)
+        val session=connect(lab,lab.pin)
+        try {
+            assertEquals(AuxiliaryOutcome.Unknown,journal.guarded(endpoint,path,PortalOperation.BinaryCreate){transfer(session,path,bytes,true)})
+            assertArrayEquals(bytes.copyOfRange(0,16384),target.readBytes())
+            val recovered=PortalMutationJournal(store)
+            assertTrue(recovered.guarded(endpoint,path,PortalOperation.BinaryCreate){error("must not send another write")} is AuxiliaryOutcome.JournalBlocked)
+            assertArrayEquals(bytes.copyOfRange(0,16384),target.readBytes())
+        } finally { session.disconnect();if(target.exists())assertTrue(target.delete()) }
+    }
 }

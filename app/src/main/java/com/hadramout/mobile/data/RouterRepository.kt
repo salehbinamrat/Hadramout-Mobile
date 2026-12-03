@@ -183,21 +183,12 @@ internal class RouterRepository(private val dao: RouterDao, private val vault: C
                 }
             }
             val (path,operation)=mutation
-            if(!PortalMutationJournal.pathValid(path)) return@withLock AuxiliaryOutcome.Invalid
-            val key=PortalMutationJournal.key(record.endpoint(),path)
-            val started=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){journal.begin(key,operation)}
-            val entry=when(started) {
-                JournalStart.Failed -> return@withLock AuxiliaryOutcome.JournalFailed
-                is JournalStart.Blocked -> return@withLock AuxiliaryOutcome.JournalBlocked(path,started.entry)
-                is JournalStart.Ready -> started.entry
+            journal.guarded(record.endpoint(),path,operation) {
+                when(val result=client.auxiliary(record.endpoint(),credentials,action,scoped)) {
+                    is ConnectionResult.Auxiliary -> result.result
+                    else -> AuxiliaryOutcome.Unknown
+                }
             }
-            // Cancellation or unexpected exception leaves durable Pending, never replay.
-            val outcome=when(val result=client.auxiliary(record.endpoint(),credentials,action,scoped)) {
-                is ConnectionResult.Auxiliary -> result.result
-                else -> AuxiliaryOutcome.Unknown
-            }
-            val saved=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){journal.finish(key,entry,outcome)}
-            if(saved) outcome else AuxiliaryOutcome.JournalFailed
         } catch(cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch(_: Exception) { AuxiliaryOutcome.Unknown }
     }

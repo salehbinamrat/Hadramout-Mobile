@@ -221,4 +221,5 @@
     <string name="portal_journal_replace">Replace contents</string>
     <string name="portal_journal_restore">Restore backup</string>
     <string name="portal_journal_remove">Remove file</string>
+    <string name="portal_journal_binary_create">Exclusive binary creation</string>
 </resources>
