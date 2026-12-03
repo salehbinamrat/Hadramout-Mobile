@@ -71,3 +71,19 @@ tasks.withType<Test>().configureEach {
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.usePreinstrumentedJars", "true")
 }
+
+
+// Explicit local field lab only. Ordinary Core/Release never invoke it.
+val debugLabTests = tasks.named<Test>("testDebugUnitTest")
+tasks.register<JavaExec>("runRouterOsPortalLab") {
+    group = "verification"
+    description = "Manual isolated RouterOS portal lab (read-only by default)"
+    dependsOn(debugLabTests)
+    classpath(debugLabTests.map { it.classpath }, debugLabTests.map { it.testClassesDirs })
+    mainClass.set("com.hadramout.mobile.core.router.RouterOsFieldLab")
+    workingDir(rootProject.projectDir)
+    timeout.set(java.time.Duration.ofMinutes(5))
+    doFirst {
+        check(System.getenv("CI") != "true" && System.getenv("GITHUB_ACTIONS") != "true") { "Local lab only" }
+    }
+}
