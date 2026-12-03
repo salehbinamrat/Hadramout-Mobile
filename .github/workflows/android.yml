@@ -39,6 +39,8 @@ jobs:
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK path not configured}}"
           test -f "$sdk_root/platforms/android-36/android.jar"
           test -x "$sdk_root/build-tools/35.0.0/aapt2"
+      - name: Validate manual field lab task graph (no execution)
+        run: gradle --no-daemon --console=plain :app:runRouterOsPortalLab --dry-run
       - name: Test CI retry policy
         run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
       - name: Require local OpenSSH SFTP lab
@@ -103,6 +105,8 @@ jobs:
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK path not configured}}"
           test -f "$sdk_root/platforms/android-36/android.jar"
           test -x "$sdk_root/build-tools/35.0.0/aapt2"
+      - name: Validate manual field lab task graph (no execution)
+        run: gradle --no-daemon --console=plain :app:runRouterOsPortalLab --dry-run
       - name: Test CI retry policy
         run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
       - name: Require local OpenSSH SFTP lab

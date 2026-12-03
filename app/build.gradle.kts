@@ -1,3 +1,4 @@
+import java.time.Duration
 import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.testing.Test
 
@@ -70,4 +71,20 @@ tasks.withType<Test>().configureEach {
     systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.usePreinstrumentedJars", "true")
+}
+
+
+// Explicit local field lab only. Ordinary Core/Release never invoke it.
+tasks.register<JavaExec>("runRouterOsPortalLab") {
+    val debugLabTests = tasks.named<Test>("testDebugUnitTest")
+    group = "verification"
+    description = "Manual isolated RouterOS portal lab (read-only by default)"
+    dependsOn(debugLabTests)
+    classpath(debugLabTests.map { it.classpath }, debugLabTests.map { it.testClassesDirs })
+    mainClass.set("com.hadramout.mobile.core.router.RouterOsFieldLab")
+    workingDir(rootProject.projectDir)
+    timeout.set(Duration.ofMinutes(5))
+    doFirst {
+        check(System.getenv("CI") != "true" && System.getenv("GITHUB_ACTIONS") != "true") { "Local lab only" }
+    }
 }
