@@ -15,6 +15,7 @@ internal sealed interface AuxiliaryAction {
     data class Backup(val row: CatalogRow): AuxiliaryAction
     data class ListBackups(val row: CatalogRow): AuxiliaryAction
     data class Preview(val row: CatalogRow): AuxiliaryAction
+    data class Download(val row: CatalogRow): AuxiliaryAction
     class CreateFile(val path: String, val text: String): AuxiliaryAction {
         override fun toString() = "CreateFile([REDACTED])"
     }
@@ -36,6 +37,14 @@ internal sealed interface AuxiliaryOutcome {
     data class Backups(val ids: List<String>): AuxiliaryOutcome
     data class FileVerified(val backupId: String): AuxiliaryOutcome
     data class RemovedFile(val backupId: String): AuxiliaryOutcome
+    class Downloaded(val path: String, bytes: ByteArray): AuxiliaryOutcome {
+        private val data=bytes.copyOf()
+        val size get()=data.size
+        val digest=PortalDownload.sha(data)
+        fun write(output: java.io.OutputStream) { output.write(data); output.flush() }
+        fun matches(input: java.io.InputStream)=PortalDownload.matches(input,data)
+        override fun toString()="Downloaded([REDACTED])"
+    }
     class Previewed(val row: CatalogRow, val text: String, val digest: String, val backupIds: List<String>, val maxBytes: Int): AuxiliaryOutcome {
         override fun toString() = "Previewed([REDACTED])"
     }
@@ -98,7 +107,7 @@ internal object AuxiliaryValidation {
 
 /** All remote changes use the authenticated session and one fixed command, never scripts.
  * Changes can race with another administrator; no automatic retry or rollback on ambiguity. */
-internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResult, private val backups: PortalBackups) {
+internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResult, private val backups: PortalBackups, private val chunk: (String,Int,Int)->ByteArray? = { _,_,_ -> null }) {
     private fun read(command: ReadCommand) = rows(command.words())
     private fun rows(words: List<String>) = (exchange(words) as? ReadResult.Success)?.rows
     private fun write(words: List<String>) = exchange(words) is ReadResult.Success
@@ -116,6 +125,7 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
             is AuxiliaryAction.Backup -> portal(action.row, null, null, false, null, fileLimit)
             is AuxiliaryAction.ListBackups -> if (AuxiliaryValidation.file(action.row)) AuxiliaryOutcome.Backups(backups.list(action.row.title)) else AuxiliaryOutcome.Invalid
             is AuxiliaryAction.Preview -> preview(action.row, fileLimit)
+            is AuxiliaryAction.Download -> PortalDownload.read(action.row,version,::read,chunk)
             is AuxiliaryAction.CreateFile -> createFile(action.path,action.text,null,fileLimit)
             is AuxiliaryAction.RecreateFile -> createFile(action.path,null,action.backupId,fileLimit)
             is AuxiliaryAction.RemoveFile -> removeFile(action.row,action.expectedDigest,fileLimit)

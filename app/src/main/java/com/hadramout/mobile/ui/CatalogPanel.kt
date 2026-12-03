@@ -49,6 +49,9 @@ internal fun CatalogPanel(router: RouterRecord, result: CatalogResult?, auxiliar
                     row.fields.forEach { (key,value) ->
                         Text("${stringResource(fieldTitle(key))}: ${value.ifEmpty { stringResource(R.string.catalog_blank) }}")
                     }
+                    if(result.kind==CatalogKind.PORTAL && PortalText.limit(result.version)==PortalText.MODERN_LIMIT && PortalDownload.eligible(row)) {
+                        TextButton(onClick={apply(AuxiliaryAction.Download(row))},enabled=!busy) { Text(stringResource(R.string.portal_download)) }
+                    }
                     AuxiliaryRowActions(router,result.kind,row,auxiliary as? AuxiliaryOutcome.Previewed,busy,apply)
                     }
                 }
