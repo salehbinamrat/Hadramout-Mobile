@@ -15,8 +15,8 @@ android {
         applicationId = "com.hadramout.mobile"
         minSdk = 23
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.7.8-dev"
+        versionCode = 16
+        versionName = "0.7.9-dev"
     }
     buildFeatures { compose = true }
     testOptions { unitTests.isIncludeAndroidResources = true }
@@ -37,6 +37,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.room:room-runtime:2.8.4")
+    implementation("com.github.mwiede:jsch:2.28.9")
     ksp("androidx.room:room-compiler:2.8.4")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16.1")

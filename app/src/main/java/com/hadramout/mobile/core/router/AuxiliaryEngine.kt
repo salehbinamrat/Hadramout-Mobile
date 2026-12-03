@@ -16,6 +16,7 @@ internal sealed interface AuxiliaryAction {
     data class ListBackups(val row: CatalogRow): AuxiliaryAction
     data class Preview(val row: CatalogRow): AuxiliaryAction
     data class Download(val row: CatalogRow): AuxiliaryAction
+    data class SftpDownload(val row: CatalogRow, val port: Int, val pin: String): AuxiliaryAction
     data class FindBackups(val path: String): AuxiliaryAction
     class CreateFile(val path: String, val text: String): AuxiliaryAction {
         override fun toString() = "CreateFile([REDACTED])"
@@ -128,6 +129,7 @@ internal class AuxiliaryEngine(private val exchange: (List<String>) -> ReadResul
             is AuxiliaryAction.Backup -> portal(action.row, null, null, false, null, fileLimit)
             is AuxiliaryAction.ListBackups -> if (AuxiliaryValidation.file(action.row)) AuxiliaryOutcome.Backups(backups.list(action.row.title)) else AuxiliaryOutcome.Invalid
             is AuxiliaryAction.Preview -> preview(action.row, fileLimit)
+            is AuxiliaryAction.SftpDownload -> AuxiliaryOutcome.Invalid // separate SSH transport, never API fallback
             is AuxiliaryAction.Download -> if (fileLimit==PortalText.MODERN_LIMIT) PortalDownload.read(action.row,version,::read,chunk) else downloadLegacy(action.row,fileLimit)
             is AuxiliaryAction.FindBackups -> AuxiliaryOutcome.Invalid
             is AuxiliaryAction.CreateFile -> createFile(action.path,action.text,null,fileLimit)

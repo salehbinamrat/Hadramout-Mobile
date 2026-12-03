@@ -52,6 +52,9 @@ internal fun CatalogPanel(router: RouterRecord, result: CatalogResult?, auxiliar
                     if(result.kind==CatalogKind.PORTAL && PortalDownload.eligibleForVersion(row,PortalText.limit(result.version))) {
                         TextButton(onClick={apply(AuxiliaryAction.Download(row))},enabled=!busy) { Text(stringResource(R.string.portal_download)) }
                     }
+                    if(result.kind==CatalogKind.PORTAL && PortalDownload.eligible(row) && SftpPolicy.path(row.title)) {
+                        SftpReadDialog(router,row,busy,apply)
+                    }
                     AuxiliaryRowActions(router,result.kind,row,auxiliary as? AuxiliaryOutcome.Previewed,busy,apply)
                     }
                 }

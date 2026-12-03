@@ -195,4 +195,8 @@
     <string name="portal_save_unverified">فشل الحفظ أو تعذر التحقق منه. قد يبقى ملف محلي جزئي؛ افحصه قبل الاستخدام.</string>
     <string name="portal_find_backups">البحث عن نسخ الاستعادة المحلية لهذا المسار</string>
     <string name="portal_recovery_count">%1$s: %2$d نسخة قابلة للقراءة، %3$d غير قابلة للقراءة</string>
+    <string name="sftp_read">قراءة عبر SFTP ببصمة مستقلة</string>
+    <string name="sftp_warning">قراءة فقط دون كتابة على الراوتر. أدخل بصمة SHA256 لمفتاح خادم SSH من مصدر مستقل موثوق، وليس من اتصال غير موثوق. تستخدم بيانات الدخول المحفوظة بعد تحقق مفتاح SSH فقط. يجب أن يطابق الملف قائمة API المشفرة قبل النقل وبعده.</string>
+    <string name="sftp_port">منفذ SSH</string>
+    <string name="sftp_pin">بصمة SHA256: الموثوقة</string>
 </resources>

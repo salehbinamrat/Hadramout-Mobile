@@ -195,4 +195,8 @@
     <string name="portal_save_unverified">Save failed or could not be verified. A partial local file may remain; inspect it before use.</string>
     <string name="portal_find_backups">Find local recovery copies for this path</string>
     <string name="portal_recovery_count">%1$s: %2$d readable backups, %3$d unreadable</string>
+    <string name="sftp_read">Read using independently pinned SFTP</string>
+    <string name="sftp_warning">Read only, no router writes. Enter the SSH host-key SHA256 fingerprint obtained from a trusted independent source, not from an unverified connection. Uses saved router credentials only after SSH key verification. The file must also match the TLS API catalog before and after the transfer.</string>
+    <string name="sftp_port">SSH port</string>
+    <string name="sftp_pin">Trusted SHA256: fingerprint</string>
 </resources>
